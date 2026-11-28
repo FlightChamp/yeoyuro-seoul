@@ -1,334 +1,236 @@
-# 여유로 서울 (Yeoyuro Seoul)
+# 여유로 서울 (Yeoyuro Seoul) v2
 
-> 최단시간을 넘어, 최적의 쾌적함을 제안합니다.
+> 평일 출퇴근 혼잡은 **경로를 바꾸거나 출발 시각을 바꿔서 피할 수 있는가**,
+> 아니면 둘 다 어려운 **구조적 혼잡**인가?
 
-**[🚇 Live Demo](https://yeoyuro-seoul.streamlit.app/)**
+| 앱 | 주소 | 브랜치 | 범위 |
+|---|---|---|---|
+| **v2 공개 시험 앱** | **[yeoyuro-seoul-v2-demo.streamlit.app](https://yeoyuro-seoul-v2-demo.streamlit.app)** | `v2-next` | 1~9호선 + 1호선 코레일 서울 구간(3-A) |
+| v1 공개 배포 (이전 판) | [yeoyuro-seoul.streamlit.app](https://yeoyuro-seoul.streamlit.app/) | `main` | 1~8호선 쾌적 경로 추천 |
 
 > 표시되는 혼잡도는 실시간 측정값이 아니라 **과거 패턴 기반 기대 혼잡도**입니다.
-> 환승 대기시간은 30분 단위 평균 배차 기반 추정이며, 최초 승차 전 대기시간은 포함하지 않습니다.
 > 무료 호스팅 특성상 접속이 없으면 앱이 대기 상태로 전환되어, 첫 접속 시 기동에 20~30초가 걸릴 수 있습니다.
 
-서울 지하철 1~8호선 혼잡도 기반 쾌적 경로 추천 시스템입니다.
-과거 승하차·혼잡도·환승·이벤트 데이터를 결합해 기대 혼잡도, 환승 피로도,
-이벤트 위험, 평균 환승 대기시간을 함께 고려합니다.
+**Yeoyuro Seoul** is a congestion-aware subway routing and analysis system for Seoul.
+v2 adds a time-dependent routing engine and asks, with pre-registered criteria,
+whether weekday peak congestion can be avoided by changing the route, the departure time, both, or neither.
 
-**Yeoyuro Seoul** is a congestion-aware, multi-objective subway routing system.
-Built on Streamlit, it estimates expected congestion from historical Seoul Metro
-data and recommends comfort-optimized alternative routes.
-
-![python](https://img.shields.io/badge/python-3.12-blue)
+![python](https://img.shields.io/badge/python-3.12%20%7C%203.14-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 [![tests](https://github.com/FlightChamp/yeoyuro-seoul/actions/workflows/tests.yml/badge.svg)](https://github.com/FlightChamp/yeoyuro-seoul/actions/workflows/tests.yml)
 
 ![여유로 서울](docs/images/02_route_card.png)
 
-<sub>클릭형 벡터 노선도(5120×2880)에서 출발·도착역을 고르면 추천 경로가 지도 위에 표시됩니다.</sub>
+<sub>클릭형 벡터 노선도(5120×2880)에서 출발·도착역을 고르면 추천 경로가 지도 위에 표시됩니다. (화면은 v1 시점 갈무리)</sub>
 
 ---
 
-## 1. 문제 정의
+## 1. v2 한 문단 요약
 
-기존 길찾기는 최단시간·최소환승 중심입니다. 실제 이용자는 다른 요구를 갖습니다.
+평일 피크에 정원 100%를 넘는 구간을 지나는 이동 가운데 **출발 시각을 ±60분 안에서 옮기면 혼잡 노출을 기준만큼 줄일 수 있는
+이동이 96.6%** 였고(1~8호선), 경로만 바꿔서 해결되는 경우는 0.5% 였습니다. 둘 다 안 되는 **구조적 혼잡은 2.8%** 로 작지만
+**7호선 상봉→건대입구 남행**에 몰려 있었습니다. 9호선을 포함한 별도 표본에서는 구조적 혼잡이 5.1% 였고, 가장 구조적인 회랑은
+**9호선 급행 동작↔노량진↔여의도·고속터미널↔신논현**으로 바뀌었습니다. 두 결과 모두 분석 전에 커밋한 사전 등록 기준으로 판정했고,
+holdout 표본·민감도·순열 검정에서 결론이 유지됐습니다.
 
-- 5~10분 더 걸려도 덜 붐비는 경로를 타고 싶다
-- 환승이 힘든 역은 피하고 싶다
-- 행사 때문에 특정 역이 폭발적으로 붐비는 날을 피하고 싶다
-
-여유로 서울은 경로 추천을 최단경로 문제가 아니라
-**시간 · 혼잡 · 환승 피로 · 이벤트 위험 · 착석 가능성**을 함께 고려하는
-multi-objective scoring 문제로 재정의합니다.
-
-혼잡도(%)와 시간(분)은 단위가 달라 그대로 더할 수 없습니다.
-모든 비용을 **체감 이동시간(분)** 으로 환산했습니다.
-
-```
-perceived_time = travel_time × (1 + 0.5 × max(0, 혼잡도 − 80) / 100)
-edge_cost      = perceived_time + transfer_penalty + event_risk
-```
+모든 수치의 출처·구간·주의점은 [`docs/v2/v2_results.md`](docs/v2/v2_results.md) 에 있습니다. 이 README 의 수치는 그 문서에서 옮긴 것입니다.
 
 ---
 
 ## 2. 핵심 결과
 
-| # | 발견 | 근거 |
+### 2-1. 1~8호선 (v2.3, 서울교통공사 구간)
+
+표본: OD 620쌍 × 평일 출발 6개 시각(07:30·08:00·08:30·17:30·18:00·18:30) = **3,720건**, 그중 혼잡 이동 **1,690건**
+
+| 혼잡 이동 중 유형 | 비율 | 95% 구간 (OD cluster bootstrap) |
 |---|---|---|
-| 1 | **쾌적 대안은 일부 OD 에서만 나타나고, 저녁의 병목은 혼잡 감소폭이다** | 08:30 **3/13** · 18:00 **2/13**. 저녁에 걸러내는 조건은 `cong_drop` 28건 단일 |
-| 2 | **이벤트는 대안의 개수가 아니라 구성을 바꾼다** | 불꽃축제일 18:00 은 선호 모드별로 결과가 갈린다(calm 2/13, 그 외 3/13) |
-| 3 | **LightGBM이 groupby 평균 baseline을 이기지 못했다** | Skill Score **−0.34** (판정 모델 기준, 재학습 시 −0.46), 사전 등록한 조건대로 baseline 채택 |
-| 4 | **전후 비교는 이벤트 효과를 과대추정한다** | 불꽃축제 3.674배 → DiD 순효과 **3.403배** |
+| 시간 조정으로 해결 (Time-shiftable) | **73.5%** | 70.3~76.7% |
+| 경로·시간 모두 가능 (Dual) | **23.1%** | 20.1~26.3% |
+| 구조적 혼잡 (Structurally constrained) | **2.8%** (48건) | 2.0~3.7% |
+| 경로 변경으로만 해결 (Route-shiftable) | **0.5%** | 0.2~0.9% |
 
-3번이 이 프로젝트에서 가장 중요한 결과입니다. 자세한 판단 근거는
-[`docs/model_card_congestion.md`](docs/model_card_congestion.md)에 있습니다.
-
-![이벤트 DiD](docs/images/07_event_did.png)
-
-<sub>전후 비교(`spike_ratio`)와 대조군을 둔 이중차분(DiD) 순효과를 나란히 둡니다.
-불꽃축제 3.7배 → 3.4배처럼 **숫자가 작아진 것이 정확해진 것**입니다.
-평행추세를 위반한 이벤트는 DiD 가정이 깨진 것이므로 효과 추정을 신뢰하지 않습니다.</sub>
-
----
-
-## 3. 데이터
-
-서울교통공사·서울열린데이터광장 공공데이터 **74개 파일**입니다.
-
-| 데이터 | 파일 | 규모 |
+| 가설 (사전 등록) | 결과 | 판정 |
 |---|---|---|
-| 역별 시간대별 이용인원 | 48 | 원본 797,946행 → mart 15,957,680행 |
-| 지하철혼잡도정보 | 11 | long 715,299행 (스키마 3종 드리프트) |
-| 환승역 환승인원 | 9 | 각 73행 |
-| 수도권 환승 상세(호차/문) | 1 | 892행 중 범위 내 375행 |
-| 역간거리·소요시간 | 3 | 279행 (서울교통공사 2 · 국가철도공단 1) |
-| 열차운행현황 | 1 | 호선별 영업거리·소요시간·표정속도. 정차시간 교차검증에 사용 |
-| 1~8호선 역별 일별 승객유형별 수송인원 | 1 | 576,714행. 보조 검증용 |
+| H1 경로 변경은 일부에만 효과 (1~50%) | Route 성공 23.7% | 유지 |
+| H2 경로 실패 중 시간으로 피할 수 있는 비율 ≥ 5% | 96.3% | 유지 |
+| H3 구조적 혼잡은 특정 구간에 집중 (순열 p < 0.05) | 상위 10구간 비중 92.4% vs 무작위 23.5%, p < 0.001 | 유지 |
+| H5 임계값 인공물이 아님 (단일 요인 15개 유지율 ≥ 70%) | 미달 0개 (최저 79.8%) | 통과 |
 
-원본은 재배포 제약으로 저장소에 포함하지 않습니다. 재현 방법은
-[`docs/DATA.md`](docs/DATA.md)를 참고하세요.
+- 겹치지 않는 holdout 표본(3,600건)에서 판정 동일, Structural 2.8% → 2.9%, 7호선 회랑 7/7 재현.
 
-### 데이터가 없어서 못 하는 것
+### 2-2. 1~9호선 (v2.6, 9호선 포함 별도 표본)
 
-이 선언이 프로젝트의 신뢰도를 만듭니다.
-
-| 못 하는 것 | 사유 | 대신 제공 |
+| 혼잡 이동 중 유형 | A군 (9호선 역 출발·도착 300쌍) | B군 (270역 균등 300쌍) |
 |---|---|---|
-| 실시간 혼잡도 예측 | 실시간 위치·재차 데이터 없음 | 과거 패턴 기반 **기대 혼잡도** |
-| 객차별 혼잡도 예측 | 객차 단위 재차 데이터 없음 | 환승 동선상 유리한 호차/문 |
-| 착석 확률 | 좌석 점유 데이터 없음 | 착석 가능성 **proxy 점수** |
-| 이벤트 당일 실제 혼잡도 | 혼잡도가 분기 평균 패턴 | 이벤트성 spike 기반 **위험 보정** |
+| 시간 조정으로 해결 | 69.8% | 72.0% |
+| 경로·시간 모두 가능 | 19.9% | 20.9% |
+| 구조적 혼잡 | **7.6%** | **5.1%** |
+| 경로 변경으로만 해결 | 2.7% | 1.9% |
 
----
+- B군에서 v2.3 가설 재확인(H1 22.8%, H2 93.4%, H3 56.1%, p < 0.001) → **v2.3 결론 유지**.
+- 9호선 정원 기준을 1~8호선에 맞춘 보정 검사(v2.6c)에서도 Structural 5.1% → 5.1%.
 
-## 4. 파이프라인
+### 2-3. 읽을 때 지킬 것
 
-```
-raw ─▶ staging ─▶ master ─▶ marts ─┬─▶ [Model A] 이벤트 spike + DiD
-                                    ├─▶ [Model B] 기대 혼잡도
-                                    └─▶ route graph (280 노드 / 536+81 엣지)
-                                              ▼
-                                   route scoring ─▶ Streamlit 서비스
-```
+1. **2.8% 와 5.1% 를 비교하지 않습니다.** 표본이 다릅니다. "9호선을 넣으니 구조적 혼잡이 늘었다"는 말은 성립하지 않습니다.
+2. **96.6% 는 '시간 대안이 있는 비율'이지 혼잡 감소율이 아닙니다.** (= 73.5 + 23.1)
+3. **구조적 혼잡의 크기는 시간 창에 민감합니다.** 1~8호선 Structural 은 ±90분 0.0%, ±60분 2.8%, ±30분 17.9%. 결론은 사전 등록한 ±60분 기준입니다.
+4. **비율은 무작위 역 쌍 기준**이며 서울 전체 이동량 비율이 아닙니다.
+5. 9호선 환승 보행시간은 공식 환승거리 × 1.81 보정 proxy 입니다 (×1.00~×2.78 에서 결론 유지).
+6. 구조적 혼잡 회랑은 **운영 검토 후보**이며, 정책 결론으로 바로 옮기지 않습니다.
 
-| 스크립트 | 역할 | 핵심 산출물 |
-|---|---|---|
-| `bootstrap_yeoyuro_seoul.py` | 폴더·마스터 8종 생성 | `data/master/*` |
-| `01_build_ridership_mart.py` | 승하차 48개월 통합 | station_master 283행 |
-| `03_build_stg_congestion.py` | 혼잡도 11스냅샷 통합 | 스키마 3종 자동 대응 |
-| `04_build_congestion_mart.py` | 라벨·split·프로파일 | 715,065 셀 |
-| `05_build_event_spike_mart.py` | 이벤트 spike 검증 | 87건 |
-| `05b_did_event_effect.py` | 이중차분 순효과 | 대조군 248역 |
-| `06_build_route_graph.py` | 그래프 구축 | 강연결 True |
-| `06b_smoke_test_graph.py` | 그래프 구조 검증 | 9/9 PASS |
-| `07_build_training_mart.py` | 학습 마트 | 706,678행 |
-| `08_train_congestion_model.py` | 모델 학습·판정 | baseline 채택 |
-| `08b_evaluate_congestion_model.py` | 표준 지표 평가 | ladder·PR-AUC·SHAP |
-| `09_route_scoring_prototype.py` | 경로 스코어링 | 체감시간 환산 |
-| `10_evaluate_routes.py` | 3축 Pareto 평가 | Stretch·Jaccard |
-| `11_validate_schemas.py` | pandera 스키마 검증 | PASS 17 |
-| `12_build_display_masters.py` | 역 단위 사용자 마스터 | 240역 |
-| `14_import_map_workbook.py` | 노선도 좌표 임포트 | 5120×2880 |
-| `15_build_headway_mart.py` | 30분 평균 배차간격 임포트 | 환승 대기시간용 |
+### 2-4. 그 밖의 v2 결과
 
----
-
-## 4-1. 그래프 모델링에서 실제로 겪은 것
-
-공개 데이터를 그대로 그래프로 만들면 **존재하지 않는 경로**가 추천됩니다.
-
-| 문제 | 대응 |
+| 단계 | 결과 |
 |---|---|
-| 분기역을 한 노드로 두면 지선 승객이 갈아타지 않고 통과 | 성수·신도림·강동을 본선/지선 노드로 분리 |
-| **6호선 응암순환**에서 `구산 → 응암 → 역촌`이 환승 없이 이어짐 | 순환 종료 노드(`응암@eungam_loop`)를 분리하고 재승차 환승 엣지 추가 |
-| 노드 분리 후 `구산 → 응암 → 새절 → 응암 → 역촌` **U턴**이 재승차를 우회 | 역 재방문 금지 제약 추가 |
-| 환승 호차/문이 진행 방향과 무관하게 선택됨 | 경로의 앞뒤 역으로 방면을 좁혀 선택 |
-
-U턴은 **배차가 긴 낮 시간대에만** 나타나 08:30 검증에서는 잡히지 않았습니다.
-그래서 regression test를 5개 시간대로 돌립니다(경로 탐색 regression 41건).
-
-검증 규모는 계층적으로 나뉩니다.
-
-| 계층 | 대상 | 결과 |
-|---|---|---|
-| 전체 pytest | `tests/` 5개 파일 | **116 passed** |
-| ├ 경로 탐색 regression | `test_station_routing.py` | 41 |
-| ├ 중간역 정차시간 | `test_dwell_time.py` | 18 |
-| ├ 환승 방면 표기 | `test_transfer_direction.py` | 27 |
-| ├ 표시값 정합성 | `test_timeline_consistency.py` | 13 |
-| └ 직결 분기 통과 | `test_through_junction.py` | 17 |
-| 그래프 구조 | `06b_smoke_test_graph.py` | 9/9 PASS |
-| 스키마·교차검증 | `11_validate_schemas.py` | PASS 17 |
-
-## 5. 평가 체계
-
-각 단계의 **문제 유형을 식별하고 그에 맞는 표준 지표**를 붙였습니다.
-
-| 레이어 | 문제 유형 | 채택 지표 |
-|---|---|---|
-| 데이터 품질 | 스키마 검증 | pandera + 교차검증 |
-| 이벤트 효과 | **인과 효과 추정** | DiD, 평행추세 검증, absolute_lift |
-| 혼잡도 예측 | 회귀 + **불균형 분류** | Baseline ladder, Skill Score, PR-AUC, Ablation, SHAP |
-| 경로 추천 | **다목적 최적화** | 3축 Pareto, Stretch Factor, directed-edge Jaccard |
-| 착석 가능성 | **검증 불가** | 정답 데이터 없음 — 한계로 명시 |
-
-마지막 행이 이 표를 진짜로 만듭니다. 검증할 수 없는 것을 검증한 척하지 않았습니다.
-
-![모델 검증 리포트](docs/images/08_model_report.png)
-
-<sub>학습 **전에** 정한 통과 조건을 앱 안에 그대로 띄웁니다.
-baseline ladder 에서 L1→L2 로 MAE 가 11.1 → 2.4 로 떨어지고,
-ablation 의 B→C 에서 승하차 흐름 피처가 R² 를 0.450 → 0.734 로 올립니다.</sub>
-
-전체 근거는 [`docs/evaluation_strategy.md`](docs/evaluation_strategy.md)에 있습니다.
-
-### 도입하지 않은 것과 이유
-
-| 후보 | 판단 이유 |
-|---|---|
-| LSTM / Transformer / GNN | 혼잡도 스냅샷이 **11개**뿐. 격자당 관측치 11개에 딥러닝은 과적합만 남는다 |
-| NDCG / MAP | 랭킹 지표는 정답 선호도 라벨이 필요한데 사용자 피드백이 없다 |
-| MASE | 시계열 naive forecast 를 분모로 쓰는 지표라 격자 회귀에 정의가 맞지 않는다 → Skill Score |
-| MLflow | 학습이 사실상 1회. 도구를 위한 도구가 된다 |
+| v2.0 시간 진행형 엔진 | v1 결과 재현 경로 321개 불일치 0. 40분 이상 이동에서 v1 대비 최대 혼잡 차이 평균 10.1%p |
+| v2.1 혼잡 노출 지표 | '최대 혼잡이 가장 낮은 경로'와 '100%+ 노출이 가장 짧은 경로'가 다른 경우 26.2% |
+| v2.4 혼잡 분산 지도 | 구간별 노출·구조적 비율·대안 기회를 따로 집계 (단일 종합 점수 없음) |
+| v2.5 이벤트 스트레스 테스트 | 가설 H4a·H4b **둘 다 반증**. 이벤트 혼잡은 λ=0.3 배수 **가정** 시나리오 |
+| Release 혼잡 진단 카드 | 위 분류 규칙을 경로 검색 결과 하나에 적용 (지금 / 경로 변경 / 시간 조정 / 둘 다) |
 
 ---
 
-## 6. 데모
+## 3. Phase 3 — 광역철도 확장 (코레일·공항철도)
 
-```bash
-streamlit run app/streamlit/yeoyuro_seoul_app.py -- --root .
-```
+서울 구간의 코레일·공항철도 노선을 **혼잡도 없이 소요시간만** 붙였습니다. 혼잡도가 없는 구간은 결측으로 두며,
+"쾌적"이나 0% 로 표시하지 않습니다. 앱에서는 광역철도 확장 토글(기본 끔)로 켭니다.
 
-| 화면 | 내용 |
+| 단계 | 범위 | 상태 |
+|---|---|---|
+| 3-A | 1호선 코레일 서울 구간 26역 | 공개 앱 포함 |
+| 3-B | 경의중앙선 용산–양원·용산–수색, 경춘선 청량리~망우 승강장, 수인분당선 왕십리–야탑, 공항철도 서울역–김포공항 | **로컬 정밀 엔진만** |
+
+같은 코드가 세 곳에서 돌고, 무엇이 켜지는지는 데이터 파일과 실행 모드로 정해집니다.
+
+| 기능 | 로컬 정밀 엔진 | 공개 앱 (v2-demo) |
+|---|---|---|
+| 1~9호선 경로·시간 분산·혼잡 지도·이벤트 시나리오 | 됨 | 됨 |
+| 3-A 1호선 코레일 서울 26역 | 됨 | 됨 |
+| 3-B 경의중앙·경춘·수인분당 (확정 추천 가능) | 됨 | 안 됨 — 가공 정차표 비공개 |
+| 3-B 공항철도 | 참고 경로만 (확정 추천 안 함) | 안 됨 |
+| 후보 탐색 V4 (3-B 켬 기본) | 됨 | 해당 없음 |
+
+- 3-B 정차표는 공개 저장소와 git 기록에 없습니다. 공개 모드는 **fail-closed** 입니다. 정책 파일
+  [`config/data_release.toml`](config/data_release.toml) 에서 노선별 허용 결정·근거·활성화·해시·스키마 검사를 모두 통과한 노선만 켜지며,
+  지금은 4노선 모두 꺼져 있습니다 (D-112, 공개 결정은 D-107).
+- 계획 시각표 기준일: 1~9호선·코레일 1호선·경의중앙·경춘 2026-09-01, 수인분당 2026-08-22, 공항철도 2025-12-29.
+  실제 운행·지연은 반영하지 않습니다.
+
+### 3-B 후보 탐색 V4 평가 (D-111, 로컬 정밀 엔진 기준)
+
+| 항목 | 결과 |
 |---|---|
-| 쾌적 경로 찾기 | 클릭형 벡터 노선도(5120×2880), 노선형 타임라인 카드 |
-| 시간대별 혼잡 조회 | 역별 / 노선별 기대 혼잡도 단면 |
-| 빠른 환승 안내 | 환승 동선상 유리한 호차/문 |
-| 이벤트 혼잡 경보 | 전후 비교 vs DiD 순효과 |
-| 프로젝트 소개 및 검증 리포트 | 데이터 품질·모델·경로 평가·한계 |
+| 표본 | 3-B 역이 한쪽 이상인 312쌍 × 5시각 = 1,560질의 |
+| 필수 기준 B1~B13 | 모두 통과 — 오류 0, 확정 추천 연결 불가 0, 공항철도 확정 추천 0 |
+| 확정 추천 바뀜 | 64/1,560 (4.1%) |
+| 실제 소요 (양쪽 모두 확정 추천 57건) | 줄어듦 51, 늘어남 0, 같음 6. 중앙 −2.4분, 최대 −7.3분 |
+| plan 1회 시간 p95 | 1.29 → **2.23초** (필수 기준 2.6초 통과, 출시 목표 2.0초는 넘음) |
 
-### 추천 경로 카드
+판정 기록: [`docs/v2/d111_verdict.md`](docs/v2/d111_verdict.md)
 
-![추천 경로](docs/images/03_route_alternative1.png)
+---
 
-예상 소요시간·쾌적 체감시간·최대 기대 혼잡도·환승·혼잡 주의 구간을 함께 보여주고,
-구간마다 **방면(경로상 다음 역 기준)** 과 이동 역 수·소요시간·기대 혼잡도를 분리해 표시합니다.
-소요시간은 `승차 + 환승 도보·대기` 로 나누어 어디서 시간이 드는지 드러냅니다.
+## 4. 방법 — 사전 등록과 결정 기록
 
-### 환승 안내 — 방향까지 맞춘다
+v2 의 판정은 모두 **결과를 보기 전에 커밋한 기준**으로 내립니다.
+
+1. 가설·표본·통과 기준을 `docs/v2/preregistration_*.md` 에 먼저 커밋합니다.
+2. 결과가 나온 뒤 기준을 바꿔야 하면 원래 문서는 고치지 않고, 새 결정 번호에 **사후** 표시를 붙여
+   [`docs/v2/decision_log.md`](docs/v2/decision_log.md) 에 남깁니다. 재실행은 새 태그로 하며 첫 보고서를 덮어쓰지 않습니다.
+3. 문서의 수치는 `reports/v2/*.md` 산출물에서만 인용하고, 핵심 수치는
+   `tests/test_headline_numbers.py` 가 커밋된 mart 에서 다시 계산해 CI 에서 확인합니다.
+
+예: D-111 에서 사전 등록한 G5 기준(49·51 스크립트의 옛 기준)이 이전 변경 뒤 v0 에서도 맞지 않았습니다.
+이를 조용히 고치지 않고 D-111c 사후 규칙(v0 ↔ v4 비교)으로 따로 기록한 뒤 쟀습니다.
+
+v1 에서 이어지는 원칙도 유지합니다. LightGBM 이 groupby 평균 baseline 을 이기지 못해(Skill Score −0.34)
+사전 등록 조건대로 baseline 을 채택했습니다 ([모델 카드](docs/model_card_congestion.md)).
+
+---
+
+## 5. 앱 구성 (v2)
+
+| 메뉴 | 화면 |
+|---|---|
+| 경로 추천 | 경로 (혼잡 진단 카드·광역철도 확장 토글) · 시간 바꿔 보기 |
+| 혼잡 탐색 | 역·노선별 기대 혼잡 · 네트워크 혼잡 분산 지도 |
+| 이벤트 분석 | 시나리오 (가정 배수) · 과거 데이터 (전후 비교 vs DiD) |
+| 프로젝트 & 검증 | 데이터·모델·경로 평가·한계 |
 
 ![대안 경로](docs/images/03_route_alternative2.png)
 
-같은 환승역이라도 **진행 방향에 따라 유리한 위치가 정반대**입니다.
-그래서 경로의 앞뒤 역으로 방면을 좁혀 호차/문을 고르고, 어떤 방면 기준인지 함께 밝힙니다.
-객차별 혼잡도 데이터가 없으므로 "이 칸이 덜 붐빈다"고 말하지 않습니다.
-
-### 대안이 없으면 만들지 않는다
-
-![대안 없음](docs/images/04_no_alternative.png)
-
-유의미한 쾌적 대안이 없을 때는 우회 경로를 지어내지 않고
-**같은 경로에서 더 여유로운 출발 시간**을 제안합니다.
-후보 경로 비교표에서 왜 대안이 탈락했는지 직접 확인할 수 있습니다.
-
-### 노선별 혼잡 단면
-
-![노선별 혼잡도](docs/images/06_line_congestion.png)
-
-노선·방향·요일유형·시간대를 고르면 노선 전체의 기대 혼잡도를 **운행 순서대로** 봅니다.
-역 순서는 역번호가 아니라 그래프를 걸어서 만듭니다.
-성수지선이 `성수(211) → 용답(244) → 신답(245) → 용두(250) → 신설동(246)` 처럼
-번호와 운행 순서가 다르기 때문입니다.
-
-사용자는 **역 단위**로 입력하고, 내부 그래프와 혼잡도 계산은 **호선별 station_uid** 단위를 유지합니다.
-환승역에서 어떤 노선을 처음 탈지는 알고리즘이 후보로 비교하며,
-**최초 승차 노선 선택은 환승으로 계산하지 않습니다.**
-
-경로 안내에는 노선별 방면(경로상 다음 역 기준), 구간별 이동 역 수·소요시간·기대 혼잡도,
-환승 도보시간과 **30분 평균 배차간격 기반 환승 대기시간**, 환승 동선상 유리한 호차/문이
-분리되어 표시됩니다.
+<sub>같은 환승역이라도 진행 방향에 따라 유리한 호차/문이 반대입니다. 경로의 앞뒤 역으로 방면을 좁혀 고릅니다. (v1 시점 갈무리)</sub>
 
 ---
 
-## 7. 재현
+## 6. 실행·재현
 
 ```bash
 git clone https://github.com/FlightChamp/yeoyuro-seoul.git
 cd yeoyuro-seoul
-python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+git checkout v2-next
 pip install -r requirements.txt
 
-# 원본 데이터를 data/raw/ 아래에 배치 (docs/DATA.md 참고)
-python bootstrap_yeoyuro_seoul.py --root .
-python scripts/01_build_ridership_mart.py  --raw data/raw/ridership_monthly --root .
-python scripts/03_build_stg_congestion.py  --raw-dir data/raw/congestion_quarterly --out-root .
-python scripts/04_build_congestion_mart.py --root .
-python scripts/05_build_event_spike_mart.py --root .
-python scripts/05b_did_event_effect.py     --root .
-python scripts/06_build_route_graph.py     --root .
-python scripts/06b_smoke_test_graph.py     --root .
-python scripts/07_build_training_mart.py   --root .
-python scripts/08_train_congestion_model.py --root .
-python scripts/08b_evaluate_congestion_model.py --root .
-python scripts/10_evaluate_routes.py       --root . --time 08:30
-python scripts/11_validate_schemas.py      --root . --strict
-python scripts/12_build_display_masters.py --root .
-python scripts/14_import_map_workbook.py   --root . --xlsx data/master/yeoyuro_seoul_vector_map_coordinate_workbook.xlsx
-python scripts/15_build_headway_mart.py    --root . --src data/raw/headway
-
-pytest tests/ -v
-streamlit run app/streamlit/yeoyuro_seoul_app.py -- --root .
+python -m streamlit run app/streamlit/yeoyuro_seoul_app.py -- --root .
+python -m pytest -q
 ```
 
-`data/raw`, `data/staging`, `data/interim`, 학습용 대용량 mart, `models`는 저장소에 없습니다.
-위 순서대로 실행하면 재생성됩니다.
+- 저장소에는 **앱이 런타임에 읽는 경량 mart 만** 있어서, 앱 실행에는 파이프라인 재실행이 필요 없습니다.
+- 기본은 공개 모드입니다. 3-B 자료를 가진 로컬 PC 에서만 환경 변수 `YEOYURO_DATA_MODE=local` 또는
+  git 무시 표시 파일 `.yeoyuro_local_dev` 로 로컬 정밀 엔진을 켭니다.
 
-`data/marts` 에는 **배포 앱이 런타임에 읽는 경량 mart 만** 포함돼 있습니다
-(`route_edge_mart`, `transfer_edge_mart`, `congestion_edge_lookup`, `congestion_station_profile`,
-`transfer_tip_mart`, `event_did_mart`, `event_spike_mart`, `headway_*`, `route_evaluation_*` — 합계 약 0.9MB).
-앱 실행만 할 거라면 파이프라인을 돌리지 않아도 됩니다.
+v2 핵심 수치 재현:
+
+```bash
+python scripts/v2/23_build_od_shiftability.py     # v2.3 (2코어 약 4분)
+python scripts/v2/27_line9_evaluation.py          # v2.6 (8 worker 약 11분)
+python -m pytest tests/test_headline_numbers.py   # 수치 확인
+```
+
+v1 파이프라인(원본 → mart) 재현 순서는 [`docs/DATA.md`](docs/DATA.md) 를 참고하세요.
 
 ---
 
-## 8. 프로젝트 범위
+## 7. 데이터
 
-```
-1호선 서울역~청량리    2호선 전구간(성수·신정지선 포함)
-3호선 지축~오금        4호선 불암산~남태령
-5호선 방화~하남검단산 / 방화~마천
-6호선 응암~신내        7호선 장암~온수        8호선 암사역사공원~모란
-```
-
-9호선·신분당선·공항철도 등 v1 데이터·그래프 구축 범위 밖 노선은 그래프와 환승 집계에서 제외합니다.
-강남역은 2호선·신분당선 환승역이지만 신분당선이 범위 밖이라 환승역으로 집계하지 않습니다.
+- 서울교통공사·서울열린데이터광장 공공데이터: 역별 시간대별 이용인원, 지하철혼잡도정보, 환승역 환승인원, 역간거리·소요시간, 열차운행시각표 등.
+- 9호선·코레일·공항철도 계획 시각표와 환승 정보 (Phase 3).
+- 원본은 저장소에 포함하지 않습니다. 출처와 제외 사유는 [`docs/DATA.md`](docs/DATA.md),
+  3-B 자료 감사는 [`docs/v2/data_audit_3b0.md`](docs/v2/data_audit_3b0.md) 에 있습니다.
+- 공모전 제공 자료(4호선 칸별 샘플·동묘앞 도면·엘리베이터 표)는 공개 저장소에 넣지 않습니다.
 
 ---
 
-## 9. 한계
+## 8. 한계
 
-1. **고혼잡 구간에서 오차가 6배** — ~30% 구간 MAE 1.474 vs 130%+ 구간 9.227.
-   그래서 고혼잡 경고는 절대값이 아니라 상대 순위로 제공합니다.
-2. **`label_high` 기준 불일치** — 미관측 역은 전역 p95로 대체되어 분류 지표에 편향이 있습니다.
-3. **Pareto front는 K개 후보 안에서의 front** — Yen's K-shortest 집합에 한정됩니다.
-4. **출발 시각의 time_bin을 경로 전체에 고정** — 시간 전진을 반영하지 않았습니다.
-5. **환승 대기시간은 30분 bin 평균** — 특정 시각의 실제 다음 열차가 아니며,
-   균등 도착(기댓값 = 배차/2)을 가정합니다. 최초 승차 전 대기는 반영하지 않습니다.
-6. **미해결** — 혼잡도 산식(정원 대비 %인지), 스냅샷 날짜의 의미, 8호선 오차 원인.
+1. **혼잡도는 과거 패턴 기반 기대값**입니다. 실시간 측정·예측이 아니며, 9호선은 3개년 연 단위 중앙값입니다.
+2. **코레일·공항철도 구간은 혼잡도 결측**입니다. 소요시간만 반영합니다.
+3. **최초 승차 대기**는 경로 소요시간에 넣지 않습니다(화면에 안내). 이 대기가 이후 구간의 시각을 미루지 않는 점(G1)은 별도 결정으로 다룰 예정입니다.
+4. 공항철도는 2025-12-29 계획 시각표 기준이며 최신성을 확인하지 못해 **참고 경로**로만 씁니다.
+5. 9호선 환승 보행시간은 보정 proxy 이며 지도 앱 실측 대조는 아직 하지 않았습니다.
+6. 3-B 켬 계산기의 plan 1회 시간 p95 는 2.23초로 출시 목표(2.0초)를 넘습니다.
+7. 객차별 혼잡도·착석 확률은 데이터가 없어 제공하지 않습니다.
 
 ---
 
-## 10. 문서
+## 9. 문서
 
 | 문서 | 내용 |
 |---|---|
-| [`docs/PROJECT_PLAN_v2.md`](docs/PROJECT_PLAN_v2.md) | 실측 기반 개정 기획안 |
-| [`docs/evaluation_strategy.md`](docs/evaluation_strategy.md) | 평가 체계 전체 |
-| [`docs/model_card_congestion.md`](docs/model_card_congestion.md) | 모델 카드 |
-| [`docs/DATA.md`](docs/DATA.md) | 데이터 출처·재현·제외 사유 |
-| `reports/` | 실행 산출 리포트(데이터 품질·모델·경로 평가) |
+| [`docs/v2/v2_results.md`](docs/v2/v2_results.md) | **v2 결과 요약 — 먼저 읽을 문서** |
+| [`docs/v2/v2_roadmap.md`](docs/v2/v2_roadmap.md) | 진행 상황·로컬/공개 범위·남은 일 |
+| [`docs/v2/decision_log.md`](docs/v2/decision_log.md) | 결정 기록 (D 번호) |
+| [`docs/v2/v2_evaluation_strategy.md`](docs/v2/v2_evaluation_strategy.md) | 사전 등록·강건성·코드 검증 체계 |
+| [`docs/v2/README.md`](docs/v2/README.md) | v2 문서 목록과 규칙 |
+| [`docs/model_card_congestion.md`](docs/model_card_congestion.md) | 혼잡도 모델 카드 (v1) |
+| [`docs/evaluation_strategy.md`](docs/evaluation_strategy.md) | v1 평가 체계 |
 
 ---
 
-## 11. 라이선스
+## 10. 라이선스
 
 코드는 MIT 라이선스입니다. `LICENSE` 참고.
 
-데이터는 서울교통공사·서울열린데이터광장의 공공데이터이며 저장소에 포함하지 않습니다.
-각 데이터의 이용 조건은 원 출처를 따릅니다.
+데이터는 각 기관의 공공데이터이며 저장소에 포함하지 않는 원본은 원 출처의 이용 조건을 따릅니다.
