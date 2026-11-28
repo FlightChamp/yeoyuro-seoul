@@ -1,0 +1,171 @@
+{
+ "O0": {
+  "pass": true,
+  "dups": {
+   "d114a": {
+    "b1.00": 0,
+    "b1.60": 0,
+    "b2.78": 0,
+    "B4_3a": 0,
+    "B4_3b": 0,
+    "base": 0,
+    "k20": 0,
+    "m0.5": 0,
+    "m2.0": 0,
+    "maxonly": 0,
+    "nodir": 0,
+    "noGC": 0,
+    "u+1": 0,
+    "u-1": 0,
+    "x1.0": 0
+   },
+   "d115": {
+    "b1.00": 0,
+    "b1.60": 0,
+    "b2.78": 0,
+    "B4_3a": 0,
+    "B4_3b": 0,
+    "base": 0,
+    "k20": 0,
+    "m0.5": 0,
+    "m2.0": 0,
+    "maxonly": 0,
+    "nodir": 0,
+    "noGC": 0,
+    "u+1": 0,
+    "u-1": 0,
+    "x1.0": 0
+   }
+  }
+ },
+ "O1": {
+  "pass": true,
+  "json_diff": [
+   ".B4.a_best_missing_examples",
+   ".B4.examples",
+   ".B5.b1.00.examples",
+   ".B5.b2.78.examples",
+   ".B5.u+1.examples",
+   ".B5.u-1.examples",
+   ".CMP.noGC.a_best_missing_examples",
+   ".CMP.noGC.examples",
+   ".CMP.nodir.examples"
+  ],
+  "classify": {
+   ".B4.a_best_missing_examples": {
+    "kind": "순서만 다름",
+    "n": [
+     12,
+     12
+    ],
+    "common": 12,
+    "only_d114a": 0,
+    "only_d115": 0
+   },
+   ".B4.examples": {
+    "kind": "순서만 다름",
+    "n": [
+     12,
+     12
+    ],
+    "common": 12,
+    "only_d114a": 0,
+    "only_d115": 0
+   },
+   ".B5.b1.00.examples": {
+    "kind": "같음",
+    "n": [
+     0,
+     0
+    ],
+    "common": 0,
+    "only_d114a": 0,
+    "only_d115": 0
+   },
+   ".B5.b2.78.examples": {
+    "kind": "같음",
+    "n": [
+     0,
+     0
+    ],
+    "common": 0,
+    "only_d114a": 0,
+    "only_d115": 0
+   },
+   ".B5.u+1.examples": {
+    "kind": "구성 다름",
+    "n": [
+     12,
+     12
+    ],
+    "common": 11,
+    "only_d114a": 1,
+    "only_d115": 1
+   },
+   ".B5.u-1.examples": {
+    "kind": "구성 다름",
+    "n": [
+     12,
+     12
+    ],
+    "common": 11,
+    "only_d114a": 1,
+    "only_d115": 1
+   },
+   ".CMP.noGC.a_best_missing_examples": {
+    "kind": "순서만 다름",
+    "n": [
+     12,
+     12
+    ],
+    "common": 12,
+    "only_d114a": 0,
+    "only_d115": 0
+   },
+   ".CMP.noGC.examples": {
+    "kind": "순서만 다름",
+    "n": [
+     12,
+     12
+    ],
+    "common": 12,
+    "only_d114a": 0,
+    "only_d115": 0
+   },
+   ".CMP.nodir.examples": {
+    "kind": "순서만 다름",
+    "n": [
+     12,
+     12
+    ],
+    "common": 12,
+    "only_d114a": 0,
+    "only_d115": 0
+   }
+  }
+ },
+ "O5": {
+  "pass": true,
+  "diff": {
+   "d114a": [],
+   "d115": []
+  }
+ },
+ "O2": {
+  "pass": true,
+  "same_position_ratio": 0.4308
+ },
+ "O3": {
+  "pass": true,
+  "diff": []
+ },
+ "O4": {
+  "pass": true,
+  "diff": {
+   "d114a": [],
+   "d115": []
+  }
+ },
+ "pass": true,
+ "note": "사후 원인 분석. D-115 원래 판정(S1 실패, 채택 보류)은 바꾸지 않는다."
+}

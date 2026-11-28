@@ -1,0 +1,238 @@
+{
+ "S1": {
+  "pass": false,
+  "files": {
+   "B4_3a.parquet": {
+    "rows": [
+     2472,
+     2472
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   },
+   "B4_3b.parquet": {
+    "rows": [
+     2472,
+     2472
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   },
+   "b1.00.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   },
+   "b1.60.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   },
+   "b2.78.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   },
+   "base.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   },
+   "k20.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   },
+   "m0.5.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   },
+   "m2.0.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   },
+   "maxonly.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   },
+   "noGC.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   },
+   "nodir.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   },
+   "u+1.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   },
+   "u-1.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   },
+   "x1.0.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   }
+  },
+  "json_diff": [
+   ".B4.a_best_missing_examples",
+   ".B4.examples",
+   ".B5.b1.00.examples",
+   ".B5.b2.78.examples",
+   ".B5.u+1.examples",
+   ".B5.u-1.examples",
+   ".CMP.noGC.a_best_missing_examples",
+   ".CMP.noGC.examples",
+   ".CMP.nodir.examples"
+  ]
+ },
+ "S2": {
+  "items": {
+   "B1": true,
+   "B2": true,
+   "B3": true,
+   "B7": true,
+   "B10": true,
+   "B11": true,
+   "B13": true,
+   "errors": true,
+   "blank_stops": true
+  },
+  "pass": true,
+  "p95": 1.7184961649992128,
+  "values": {
+   "B1": [
+    0,
+    14,
+    14
+   ],
+   "B3": [
+    0,
+    0,
+    0
+   ],
+   "B7_hold": [],
+   "B10": 0,
+   "B13": [
+    0,
+    0
+   ],
+   "errors": 0,
+   "t5": [
+    183,
+    149,
+    true
+   ]
+  }
+ },
+ "S3": {
+  "pass": true,
+  "p95": 1.7184961649992128,
+  "target": 2.0
+ },
+ "S4": {
+  "sec": {
+   "d114a": {
+    "p50": 0.6744548500000747,
+    "p95": 2.3049089200000927,
+    "max": 4.828426000000036,
+    "build_max": 3.859608900000012,
+    "elapsed_sec": 3097
+   },
+   "d115": {
+    "p50": 0.5144524000006641,
+    "p95": 1.7184961649992128,
+    "max": 3.831413400001111,
+    "build_max": 4.320976500001052,
+    "elapsed_sec": 2356
+   }
+  },
+  "ratio": {
+   "p50": 0.7627677375299579,
+   "p95": 0.7455809425212098,
+   "max": 0.7935118815119218,
+   "elapsed_sec": 0.7607361963190185
+  }
+ },
+ "dry": false,
+ "verdict": "채택 안 함"
+}

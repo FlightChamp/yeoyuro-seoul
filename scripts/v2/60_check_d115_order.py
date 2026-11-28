@@ -9,6 +9,8 @@ scripts/v2/60_check_d115_order.py — D-115c (사후) S1 JSON 차이 원인 검�
 이 스크립트는 판정을 바꾸지 않는다. 원인이 행 순서뿐인지 확인만 한다.
 
 D-115c2 (사후 검사 보완, 사용자 요청 2026-11-28): O0·O1 세부 분류·O5 추가, 산출 이름 `d115_order_check_v2`.
+D-115c3 (사후 수정): O1 분류가 점이 든 키(b1.00·b2.78)를 못 찾아 '같음 0/0'으로 잘못 적던 문제 수정.
+분류가 '순서만 다름'·'구성 다름'이 아니면 O1 실패. 수정판은 `--tag fix` 로 따로 저장 (v2 보고서는 그대로 둠).
 
 | 검사 | 내용 |
 |---|---|
@@ -77,15 +79,30 @@ def diff(a, b, p="") -> list:
     return [] if a == b else [p]
 
 
+_MISSING = object()
+
+
 def get_path(J: dict, path: str):
-    x = J
-    for k in path.strip(".").split("."):
-        x = x.get(k) if isinstance(x, dict) else None
-    return x
+    """59 의 '.B5.b1.00.examples' 같은 경로 → 값. 키 자체에 점이 있을 수 있어(b1.00) 가장 긴 키부터 맞춘다 (D-115c3)."""
+    def rec(x, parts):
+        if not parts:
+            return x
+        if not isinstance(x, dict):
+            return _MISSING
+        for i in range(len(parts), 0, -1):
+            k = ".".join(parts[:i])
+            if k in x:
+                r = rec(x[k], parts[i:])
+                if r is not _MISSING:
+                    return r
+        return _MISSING
+    return rec(J, path.strip(".").split("."))
 
 
 def classify(a, b) -> dict:
-    """보기 목록 둘: 순서만 다름 / 구성 다름."""
+    """보기 목록 둘: 순서만 다름 / 구성 다름. 경로를 못 찾으면 '경로 못 찾음' (O1 실패)."""
+    if a is _MISSING or b is _MISSING:
+        return {"kind": "경로 못 찾음", "n": [None, None], "common": None, "only_d114a": None, "only_d115": None}
     da = [json.dumps(v, ensure_ascii=False, sort_keys=True, default=str) for v in (a or [])]
     db = [json.dumps(v, ensure_ascii=False, sort_keys=True, default=str) for v in (b or [])]
     common = len(set(da) & set(db))
@@ -153,6 +170,7 @@ def main() -> int:
     for t in TAGS:
         print(f"  {t}: 저장 순서 그대로 다시 계산", flush=True)
         S_orig[t], _ = recompute(m53, t, sort=False)
+    o1 = o1 and all(c["kind"] in ("순서만 다름", "구성 다름") for c in cls.values())   # D-115c3: 실제로 다른지까지
     o5 = {t: diff(strip(S_orig[t], False), strip({k: J[t].get(k) for k in SECTIONS if k in S_orig[t]}, False))
           for t in TAGS}
     o5_pass = all(not v for v in o5.values())
