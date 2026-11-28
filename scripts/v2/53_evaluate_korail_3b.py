@@ -136,10 +136,15 @@ def k3b_sample() -> list[tuple]:
 _W: dict = {}
 
 
-def _init_worker(cand: str) -> None:
-    """작업자 프로세스 시작 (Windows 는 새로 import 하므로 설정을 다시 넣는다, D-111a)."""
+def _init_worker(cand: str, yen: str = "v1") -> None:
+    """작업자 프로세스 시작 (Windows 는 새로 import 하므로 설정을 다시 넣는다, D-111a). yen = D-115d Yen 방식."""
+    from yeoyuro_v2 import korail_engine as KE
     _W["cand"] = cand
     KA.DEFAULT_CAND = cand
+    if yen not in KE.YEN_IMPLS:
+        raise ValueError(f"Yen 방식 {yen!r} — {KE.YEN_IMPLS} 중 하나")
+    _W["yen"] = yen
+    KE.YEN_IMPL = yen
 
 
 def _rss_mb():
@@ -280,13 +285,33 @@ def run_jobs(jobs, workers) -> pd.DataFrame:
                 rows += plan_task(j)
                 done += 1
             continue
-        with Pool(min(workers, len(js)), initializer=_init_worker, initargs=(_W.get("cand", "v0"),)) as pool:
+        with Pool(min(workers, len(js)), initializer=_init_worker,
+                  initargs=(_W.get("cand", "v0"), _W.get("yen", "v1"))) as pool:
             for rs in pool.imap_unordered(plan_task, js, chunksize=1):
                 rows += rs
                 done += 1
                 if done % max(1, total // 20) == 0:
                     print(f"    {done}/{total} 작업 ({time.time() - t0:.0f}초)", flush=True)
-    return pd.DataFrame(rows)
+    return sort_rows(rows)
+
+
+ROW_KEY = ["variant", "include_3b", "date", "hhmm", "o", "d"]
+
+
+def _key_part(v) -> str:
+    return "" if v is None or (isinstance(v, float) and v != v) else str(v)
+
+
+def sort_rows(rows: list) -> pd.DataFrame:
+    """D-115d: 작업자가 끝나는 순서와 무관하게 고유 키로 안정 정렬한 뒤 표로 (저장·집계·보기 목록이 실행마다
+    같도록). 표로 만들기 전에 정렬하므로 열 순서도 실행마다 같다. 키가 겹치면 멈춘다."""
+    keyed = [(tuple(_key_part(r.get(c)) for c in ROW_KEY), r) for r in rows]
+    seen: set = set()
+    dup = [k for k, _ in keyed if k in seen or seen.add(k)]
+    if dup:
+        raise RuntimeError(f"53 행 키가 겹칩니다 ({len(dup)}건): {dup[:3]}")
+    keyed.sort(key=lambda x: x[0])
+    return pd.DataFrame([r for _, r in keyed])
 
 
 def jobs_for(variant, include_3b, slots, ods, chunk=8) -> list:
@@ -644,7 +669,11 @@ def write_report(S: dict, dest: Path, tag: str = "") -> None:
     L = ["# Phase 3B-4 정식 평가 — D-105 B1~B13 (경의중앙·경춘·수인분당·공항철도)" + (f" — 재계산 {tag}" if tag else ""), "",
          "- 규칙: [사전 등록 6절](../../docs/v2/preregistration_3b.md) D-105 (계산 전 고정) · 평가 도구 구현 기록 D-105c"
          + (" · 사후 수정 D-105d ([판정 기록](../../docs/v2/korail_3b_eval_verdict.md))" if tag else ""),
-         "- 재현: `python scripts/v2/53_evaluate_korail_3b.py --workers 8" + (f" --tag {tag}`" if tag else "`")]
+         "- 재현: `python scripts/v2/53_evaluate_korail_3b.py --workers 8"
+         + (f" --yen {S['yen']}" if S.get("yen") not in (None, "v1") else "") + (f" --tag {tag}`" if tag else "`")]
+    if "yen" in S:                                           # D-115d: 행 정렬·Yen 방식 기록 (재현 줄 앞에)
+        L.insert(-1, f"- Yen 방식 **{S['yen']}** · 행은 고유 키로 정렬해 저장·집계 (D-115d, "
+                     "[사전 등록](../../docs/v2/preregistration_d116.md))")
     cand = S.get("cand", "v0")
     if cand != "v0":
         L[-1] = L[-1].rstrip("`") + f" --cand {cand}`"
@@ -727,10 +756,14 @@ def main() -> int:
     ap.add_argument("--tag", default="", help="재계산 꼬리표 (예: b → korail_3b_eval_b.md, 원자료도 따로). 첫 보고서는 덮어쓰지 않음")
     ap.add_argument("--cand", choices=sorted(KA.CAND_SPECS), default="v0",
                     help="3-B 켬 후보 탐색 설정 (D-111a). v0 = D-105e 그대로, v4 = D-110b 채택. v0 이 아니면 --tag 필수")
+    ap.add_argument("--yen", choices=["v1", "fast"], default="v1",
+                    help="Yen 계산 방식 (D-115d). v1 = 기본 (D-115a 이전과 같은 계산), fast = D-115a. fast 면 --tag 필수")
     a = ap.parse_args()
+    if a.yen != "v1" and not a.tag:
+        raise SystemExit("--yen fast 는 --tag 를 주세요 (예: --cand v4 --yen fast --tag d116f)")
     if a.cand != "v0" and not a.tag:
         raise SystemExit("--cand v0 가 아니면 --tag 를 주세요 (첫 보고서·재계산 b 덮어쓰기 금지). 예: --cand v4 --tag d111")
-    _init_worker(a.cand)                                    # 이 프로세스(작업자 1·앱 화면 사례)도 같은 설정
+    _init_worker(a.cand, a.yen)                             # 이 프로세스(작업자 1·앱 화면 사례)도 같은 설정
     name = NAME + (f"_{a.tag}" if a.tag else "")
     _W["out_dir"] = OUT.parent / name
     if a.tag and not a.dry and not a.only and (REP / f"{name}.md").exists():
@@ -744,7 +777,7 @@ def main() -> int:
         ods_k3b, slots = ods_k3b[:4] + ods_k3b[-2:], SLOTS[:2] + SLOTS[3:4]
     workers = 1 if a.dry else a.workers
     S: dict = {"n_od": len(ods_k3b), "slots": slots, "variants": {k: str(v) for k, v in VARIANTS.items()},
-               "cand": a.cand, "cand_spec": KA.CAND_SPECS[a.cand]}
+               "cand": a.cand, "cand_spec": KA.CAND_SPECS[a.cand], "yen": a.yen}
     prev = REP / f"{name}.json"
     if a.only and prev.exists() and not a.dry:                  # 일부만 다시 돌리면 나머지는 지난 결과 유지
         S = {**json.loads(prev.read_text(encoding="utf-8")), **S}

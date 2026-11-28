@@ -356,6 +356,30 @@ def merge_pieces(a: KorailPieces, b: KorailPieces) -> KorailPieces:
     return p
 
 
+# D-115d: Yen 계산 방식. "v1" = v1 스코어러 `_yen` (D-115a 이전과 같은 계산, 기본값 — D-115 채택 보류),
+# "fast" = fast_yen (D-115a, 결과 같음을 D-116 에서 다시 판정). 53 --yen 으로 바꾼다.
+YEN_IMPL = "v1"
+YEN_IMPLS = ("v1", "fast")
+
+
+class _V1Yen:
+    """v1 스코어러 `_yen` 을 그대로 부르는 상태 (만들 때의 adj·nodes 로 계산, K 를 늘리면 처음부터 다시)."""
+
+    __slots__ = ("sc", "src", "dst", "weight", "adj", "nodes")
+
+    def __init__(self, scorer, src, dst, weight):
+        self.sc, self.src, self.dst, self.weight = scorer, src, dst, weight
+        self.adj, self.nodes = scorer.adj, scorer.nodes
+
+    def take(self, K: int = 5) -> list:
+        saved = self.sc.adj, self.sc.nodes
+        self.sc.adj, self.sc.nodes = self.adj, self.nodes
+        try:
+            return self.sc._yen(self.src, self.dst, K=K, weight=self.weight)
+        finally:
+            self.sc.adj, self.sc.nodes = saved
+
+
 def line_of_node(node: str) -> str:
     """노드 → 환승 근거 표의 노선 이름 (9L_·9X_ → 9, GC_ → GC, 그 밖 = 접두어)."""
     pre = node.split("_", 1)[0]
@@ -1037,8 +1061,12 @@ class KorailTDRouter(td.TDRouter):
         return None if c is None else c.get((id(scorer), mode, weight))
 
     def _yen_new(self, scorer, mode: str, v_o, v_d, weight: str):
-        """D-115: 결과가 같은 빠른 Yen (fast_yen). 질의 하나(raw_paths) 안에서만 상태를 기억한다."""
-        st = FY.FastYen(scorer.adj, scorer.nodes, v_o, v_d, weight)
+        """Yen 상태 하나. YEN_IMPL = "fast" 면 D-115a fast_yen, "v1" 이면 v1 스코어러 `_yen` 그대로 (D-115d).
+        질의 하나(raw_paths) 안에서만 상태를 기억한다."""
+        if YEN_IMPL == "fast":
+            st = FY.FastYen(scorer.adj, scorer.nodes, v_o, v_d, weight)
+        else:
+            st = _V1Yen(scorer, v_o, v_d, weight)
         c = getattr(self, "_yen_cache", None)
         if c is not None:
             c[(id(scorer), mode, weight)] = st

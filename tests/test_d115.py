@@ -3,7 +3,7 @@ tests/test_d115.py — D-115 결과 불변 속도 개선 (사전 등록 5절)
 
 - 새 Yen(fast_yen) = v1 `_yen`: 실제 그래프(1~9호선 + 3-A 코레일 서울 구간), 고정 시드 무작위 묶음
 - 이어 받기(K=5 → 10 → 20) = 처음부터 돈 결과
-- 광역 켬 계산기의 질의 결과(후보 경로·순서·기대 소요)가 v1 `_yen` 으로 돌린 것과 같음
+- 광역 켬 계산기의 질의 결과(후보 경로·순서·기대 소요)가 YEN_IMPL "fast" 와 "v1" 에서 같음 (D-115d 스위치)
 - 3-B 자료가 있으면 3-B 켬 그래프에서도 같은 검사 (없으면 건너뜀)
 """
 from __future__ import annotations
@@ -77,40 +77,28 @@ def _query_fingerprint(r, ods, minute=480):
     return out
 
 
-def _with_v1_yen(r, fn):
-    """같은 계산기에서 D-115 경로 대신 v1 `_yen` 으로 돌린 결과 (비교용)."""
-    old_new = KE.KorailTDRouter._yen_new
-
-    class _V1:
-        def __init__(self, sc, v_o, v_d, w):
-            self.sc, self.a, self.b, self.w = sc, v_o, v_d, w
-            self.adj, self.nodes = sc.adj, sc.nodes
-
-        def take(self, K):
-            saved = self.sc.adj, self.sc.nodes
-            self.sc.adj, self.sc.nodes = self.adj, self.nodes
-            try:
-                return self.sc._yen(self.a, self.b, K=K, weight=self.w)
-            finally:
-                self.sc.adj, self.sc.nodes = saved
-
-    def v1_new(self, scorer, mode, v_o, v_d, weight):
-        st = _V1(scorer, v_o, v_d, weight)
-        c = getattr(self, "_yen_cache", None)
-        if c is not None:
-            c[(id(scorer), mode, weight)] = st
-        return st
-    KE.KorailTDRouter._yen_new = v1_new
+def _with_impl(impl, fn):
+    """같은 계산기에서 Yen 방식만 바꿔 돌린 결과 (D-115d: YEN_IMPL 스위치)."""
+    old = KE.YEN_IMPL
+    KE.YEN_IMPL = impl
     try:
         return fn()
     finally:
-        KE.KorailTDRouter._yen_new = old_new
+        KE.YEN_IMPL = old
+
+
+def _with_v1_yen(r, fn):
+    return _with_impl("v1", fn)
+
+
+def _with_fast_yen(r, fn):
+    return _with_impl("fast", fn)
 
 
 def test_router_results_unchanged_3a(on3a):
     r, _ = on3a
     ods = [("서울역", "구로"), ("신도림", "석계"), ("용산", "청량리"), ("가산디지털단지", "회기"), ("구일", "종로3가")]
-    fast = _query_fingerprint(r, ods)
+    fast = _with_fast_yen(r, lambda: _query_fingerprint(r, ods))
     slow = _with_v1_yen(r, lambda: _query_fingerprint(r, ods))
     assert fast == slow
 
@@ -124,4 +112,4 @@ def test_same_as_v1_yen_3b():
     sc = r.scorer(td.bin_index_of(480))
     _same_on(sc, n=30, seed=1152)
     ods = [("공덕", "양원"), ("왕십리", "야탑"), ("홍대입구", "서울역"), ("상봉", "도곡")]
-    assert _query_fingerprint(r, ods) == _with_v1_yen(r, lambda: _query_fingerprint(r, ods))
+    assert _with_fast_yen(r, lambda: _query_fingerprint(r, ods)) == _with_v1_yen(r, lambda: _query_fingerprint(r, ods))
