@@ -109,7 +109,8 @@ def test_t1_transfers(r3b):
     # 같은 역번호라고 다른 노선이 이어지지 않음: 모든 환승 간선은 같은 역 이름 안에서만
     assert all(u.split("_", 1)[1].split("@")[0] == v.split("_", 1)[1].split("@")[0] for u, v in zip(meta.u, meta.v))
     b = meta[meta.grade == "B"]
-    assert len(b) == 14 and meta.groupby("grade").size().to_dict() == {"A": 11, "B": 14, "U": 16}
+    # D-105 고정 당시 B 14·U 16 → D-114(사후, C4) 에서 B 5연결을 U 로 교체
+    assert len(b) == 9 and meta.groupby("grade").size().to_dict() == {"A": 11, "B": 9, "U": 21}
     # B 계수 반영 (홍대입구 2↔공항철도 공식 4:56 × 1.81)
     hd = meta[(meta.u == "2_홍대입구") & (meta.v == "AR_홍대입구")]
     assert hd["max"].iloc[0] == pytest.approx((4 + 56 / 60) * 1.81)

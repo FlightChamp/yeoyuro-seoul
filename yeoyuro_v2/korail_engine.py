@@ -26,7 +26,7 @@ Phase 3B-2 (D-105 사전 등록 4절) — include_3b=True 일 때만
   (같은 승강장, 사용자 확인), 상봉·망우만 'GC_' 노드 (다른 승강장). 두 열차가 같이 지나는 간선은 묶음 'GJC'.
 - 대기 E2 = 구간 하차역 기준 E 를, 그 구간을 **한 열차로** 가는 실제 열차 출발 집합으로 (GJC 구간은 경의중앙·경춘 열차 합집합,
   상봉·망우 노드에서 타면 그 승강장 열차만 — 간선을 만든 열차 묶음으로 자동 구분).
-- 환승 = data/master/transfer_3b_evidence.csv (A·U·B, B = 공식 거리시간 × 계수). 김포공항 방향별 보행은 평가에서 실제 방향 값,
+- 환승 = data/master/transfer_3b_evidence.csv (A·U·B, B = 공식 거리시간 × 계수). 김포공항·효창공원앞(D-114) 방향별 보행은 평가에서 실제 방향 값,
   탐색 그래프는 최댓값, 최솟값 그래프 후보를 합집합 (4-2 D1·D2).
 - 열차 연결 검증(verify): 보행 0분 환승은 연결 여유 1.0분(민감도), 0분 초과는 3-A 규칙 (4-2).
 - 정차표(data/marts/v2/korail_3b, gitignore)가 없으면 3-B 만 끄고 3-A 로 계산 (status_3b = 'unavailable').
@@ -69,7 +69,10 @@ REFERENCE_ROUTE = "참고 경로"
 #   (역, 노선 묶음 접두) -> (서쪽 이웃 역, 동쪽으로 가는 열차 이름, 서쪽으로 가는 열차 이름)
 DIR_SIDES = {("김포공항", "9"): ("개화", "중앙보훈병원", "개화"),
              ("김포공항", "5"): ("개화산", "마천·하남검단산", "방화"),
-             ("김포공항", "AR"): ("계양", "서울역", "인천공항")}
+             ("김포공항", "AR"): ("계양", "서울역", "인천공항"),
+             # D-114: 효창공원앞 6↔경의중앙 방향별 보행 (공덕 쪽 = 6호선 응암행·경의중앙 수색행)
+             ("효창공원앞", "6"): ("공덕", "봉화산", "응암"),
+             ("효창공원앞", "GJ"): ("공덕", "양원", "수색")}
 
 
 # ---------------------------------------------------------------------- 1. 코레일 그래프 조각
@@ -350,6 +353,12 @@ def merge_pieces(a: KorailPieces, b: KorailPieces) -> KorailPieces:
     p.transfer_meta = list(a.transfer_meta) + list(b.transfer_meta)
     p.missing_transfer = list(a.missing_transfer) + list(b.missing_transfer)
     return p
+
+
+def line_of_node(node: str) -> str:
+    """노드 → 환승 근거 표의 노선 이름 (9L_·9X_ → 9, GC_ → GC, 그 밖 = 접두어)."""
+    pre = node.split("_", 1)[0]
+    return "9" if pre in ("9L", "9X") else pre
 
 
 def train_direction(station: str, node: str, neighbor: str | None, arriving: bool) -> str | None:
@@ -778,7 +787,7 @@ class KorailTDEvaluator(td.TimeDependentEvaluator):
 
     # --- 3B-2
     def walk_actual(self, path, i, u, v, e) -> float:
-        """환승 간선 보행: 김포공항처럼 방향별 값이 있으면 실제 내리는·타는 열차 진행 방향 값 (D-105 4-2 D2).
+        """환승 간선 보행: 김포공항·효창공원앞(D-114)처럼 방향별 값이 있으면 실제 내리는·타는 열차 진행 방향 값 (D-105 4-2 D2).
         방향을 정할 수 없으면 최댓값 (그래프 간선 값)."""
         d = self.dir_transfer.get((u, v))
         if d is None:
@@ -789,8 +798,7 @@ class KorailTDEvaluator(td.TimeDependentEvaluator):
         db = train_direction(d["station"], v, nxt, arriving=False)
         if da is None or db is None:
             return float(d["max"])
-        a_is_ar = u.startswith("AR_")
-        key = (db, da) if a_is_ar else (da, db)          # 표 열: (dir_a = 5·9호선 열차, dir_b = 공항철도 열차)
+        key = (da, db) if line_of_node(u) == d["line_a"] else (db, da)   # 표 열: (dir_a = line_a 열차, dir_b = line_b 열차)
         return float(d["spec"].get(key, d["max"]))
 
     def meta_3b(self, legs) -> dict:

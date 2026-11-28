@@ -17,7 +17,8 @@ def test_counts_and_grades():
     t = _t()
     pairs = t.groupby(["station", "line_a", "line_b"]).grade.first()
     assert len(pairs) == 38
-    assert pairs.value_counts().to_dict() == {"U": 13, "B": 14, "A": 11}
+    # D-105 고정 당시 U 13·B 14·A 11 → D-114(사후, C4) 에서 C3 추가 검증 5연결을 B → U 로 교체
+    assert pairs.value_counts().to_dict() == {"U": 18, "B": 9, "A": 11}
     assert set(t.grade) <= {"A", "B", "U"}
     assert t.minutes.notna().all() and (t.minutes >= 0).all()
 
@@ -29,7 +30,7 @@ def test_directional_gimpo():
     nine = {(r.dir_a, r.dir_b): r.minutes for r in g[g.line_a == "9"].itertuples()}
     assert nine[("중앙보훈병원", "서울역")] == 0 and nine[("개화", "인천공항")] == 0
     assert nine[("중앙보훈병원", "인천공항")] == 1 and nine[("개화", "서울역")] == 1
-    assert (t[t.station != "김포공항"].dir_a == "*").all()
+    assert (t[~t.station.isin(["김포공항", "효창공원앞"])].dir_a == "*").all()     # 효창공원앞 = D-114
 
 
 def test_b_grade_uses_factor():
