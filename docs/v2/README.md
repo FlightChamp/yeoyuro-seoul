@@ -38,6 +38,7 @@
 | [d114_verdict.md](d114_verdict.md) | Phase 3-B | 판정 (D-114b) — R1 통과, 교체 유지 |
 | [preregistration_d115.md](preregistration_d115.md) | Phase 3-B | 고정 (D-115, 구현 전) — 결과 불변 속도 개선, p95 ≤ 2.0초 |
 | [d115_verdict.md](d115_verdict.md) | Phase 3-B | 판정 (D-115b) — 채택 보류, 원래 평가·사후 원인 분석 분리 |
+| [preregistration_d116.md](preregistration_d116.md) | Phase 3-B | 고정 (D-116, 구현 전) — 결정성 고친 53 으로 Yen v1 ↔ fast 재측정 |
 
 ## 공모전 버전 문서 (contest 브랜치 동결, 참고용)
 
