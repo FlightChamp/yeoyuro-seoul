@@ -43,6 +43,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from yeoyuro_v2 import fast_yen as FY
 from yeoyuro_v2 import korail_line1 as K
 from yeoyuro_v2 import time_dependent as td
 from yeoyuro_v2 import train_timetable as T
@@ -998,8 +999,12 @@ class KorailTDRouter(td.TDRouter):
             extra = getattr(scorer, "_rep_extra_all", None)
         else:
             extra = getattr(scorer, "_rep_extra", None) if self.rep_wait else None
+        mode = ("t_all" if rep == "all" else "t") if extra else "t0"
+        hit = self._yen_hit(scorer, mode, "time")
+        if hit is not None:                                  # D-115: 같은 질의 안에서 K 확대 → 이어 받기
+            return hit.take(K)
         if not extra:
-            return scorer._yen(v_o, v_d, K=K, weight="time")
+            return self._yen_new(scorer, mode, v_o, v_d, "time").take(K)
         saved = scorer.adj
         adj2 = dict(saved)
         for u in {u for u, _ in extra}:
@@ -1008,7 +1013,7 @@ class KorailTDRouter(td.TDRouter):
                            for e in saved[u]]
         scorer.adj = adj2
         try:
-            return scorer._yen(v_o, v_d, K=K, weight="time")
+            return self._yen_new(scorer, mode, v_o, v_d, "time").take(K)
         finally:
             scorer.adj = saved
 
@@ -1023,9 +1028,25 @@ class KorailTDRouter(td.TDRouter):
                            if e["kind"] == "transfer" and (u, e["to"]) in dt_ else e for e in saved[u]]
         scorer.adj = adj2
         try:
-            return scorer._yen(v_o, v_d, K=K, weight="time")
+            return self._yen_new(scorer, "t_min", v_o, v_d, "time").take(K)
         finally:
             scorer.adj = saved
+
+    def _yen_hit(self, scorer, mode: str, weight: str):
+        c = getattr(self, "_yen_cache", None)
+        return None if c is None else c.get((id(scorer), mode, weight))
+
+    def _yen_new(self, scorer, mode: str, v_o, v_d, weight: str):
+        """D-115: 결과가 같은 빠른 Yen (fast_yen). 질의 하나(raw_paths) 안에서만 상태를 기억한다."""
+        st = FY.FastYen(scorer.adj, scorer.nodes, v_o, v_d, weight)
+        c = getattr(self, "_yen_cache", None)
+        if c is not None:
+            c[(id(scorer), mode, weight)] = st
+        return st
+
+    def _yen_any(self, scorer, mode: str, v_o, v_d, K: int, weight: str):
+        hit = self._yen_hit(scorer, mode, weight)
+        return (hit or self._yen_new(scorer, mode, v_o, v_d, weight)).take(K)
 
     # --- 3B-2 열차 연결 검증 (D-105 4-2)
     def verify_index(self) -> T.TrainIndex:
@@ -1104,11 +1125,11 @@ class KorailTDRouter(td.TDRouter):
             valid += [p for p in self._time_yen_min(scorer, v_o, v_d, k)
                       if (q := self._clean(p)) is not None and self._structurally_possible(q, ev)]
         in_base = v_o in base.nodes and v_d in base.nodes
-        tb = base._yen(v_o, v_d, K=k, weight="time") if in_base else []
+        tb = self._yen_any(base, "b", v_o, v_d, k, "time") if in_base else []
         if self.assume_congestion:                         # T4 민감도: 혼잡 가정 'cost' 탐색도 코레일 포함 그래프
-            c_paths = scorer._yen(v_o, v_d, K=k, weight="cost")
+            c_paths = self._yen_any(scorer, "c", v_o, v_d, k, "cost")
         else:
-            c_paths = base._yen(v_o, v_d, K=k, weight="cost") if in_base else []
+            c_paths = self._yen_any(base, "b", v_o, v_d, k, "cost") if in_base else []
         return valid + tb + c_paths
 
     def _a2(self, scorer, v_o, v_d, k, ev, rep: str | None = None):
@@ -1147,9 +1168,11 @@ class KorailTDRouter(td.TDRouter):
             saved.append((sc, sc.adj, sc.nodes))
             sc.adj = aug
             sc.nodes = set(aug) | {e["to"] for lst in aug.values() for e in lst}
+        self._yen_cache = {}                                # D-115: 이 질의 그래프에서만 Yen 상태 재사용
         try:
             paths = self._yen_split(scorer, v_o, v_d, k)
         finally:
+            self._yen_cache = None
             for sc, a, n in saved:
                 sc.adj, sc.nodes = a, n
         seen, out = set(), []
