@@ -18,7 +18,8 @@ EV = ROOT / "data" / "master" / "transfer_3b_evidence.csv"
 
 EXPECTED = {("도곡", "3", "SB"): {("*", "*"): 2.0}, ("상봉", "7", "GJ"): {("*", "*"): 4.0},
             ("선릉", "2", "SB"): {("*", "*"): 2.0}, ("홍대입구", "2", "GJ"): {("*", "*"): 5.0},
-            ("효창공원앞", "6", "GJ"): {("봉화산", "양원"): 2.0, ("응암", "수색"): 4.0}}
+            ("효창공원앞", "6", "GJ"): {("봉화산", "양원"): 2.0, ("응암", "수색"): 4.0,
+                                       ("봉화산", "수색"): 4.0, ("응암", "양원"): 2.0}}   # 뒤 두 짝 = D-114a
 
 
 def _ev() -> pd.DataFrame:
@@ -31,7 +32,7 @@ def test_values_and_grade():
         g = t[(t.station == st) & (t.line_a == la) & (t.line_b == lb)]
         assert set(g.grade) == {"U"}, (st, la, lb)
         assert {(r.dir_a, r.dir_b): float(r.minutes) for r in g.itertuples()} == want
-        assert g.source.str.contains("D-114").all() and g.note.str.startswith("D-114").all()
+        assert g.source.str.contains("D-114").all() and g.note.str.startswith("D-114").all()   # D-114a 포함
         assert g.official_time.notna().all()                    # 공식 거리시간 기록은 남긴다
     # 상봉 7↔경춘은 추가 검증 대상이 아니므로 B 그대로
     assert t[(t.station == "상봉") & (t.line_a == "7") & (t.line_b == "GC")].grade.tolist() == ["B"]
@@ -66,7 +67,10 @@ def test_hyochang_walk_by_direction():
     assert w(["6_공덕", "6_효창공원앞", "GJ_효창공원앞", "GJ_용산"]) == 2.0         # 봉화산행 → 양원행
     assert w(["GJ_용산", "GJ_효창공원앞", "6_효창공원앞", "6_공덕"]) == 4.0         # 수색행 → 응암행
     assert w(["GJ_공덕", "GJ_효창공원앞", "6_효창공원앞", "6_삼각지"]) == 2.0       # 양원행 → 봉화산행 (경의중앙에서 6호선)
-    assert w(["6_공덕", "6_효창공원앞", "GJ_효창공원앞", "GJ_공덕"]) == 4.0         # 표에 없는 짝 → 최댓값
+    assert w(["6_공덕", "6_효창공원앞", "GJ_효창공원앞", "GJ_공덕"]) == 4.0         # 봉화산행 → 수색행 (D-114a)
+    assert w(["GJ_용산", "GJ_효창공원앞", "6_효창공원앞", "6_삼각지"]) == 4.0       # 수색행 → 봉화산행 (같은 짝, 대칭 가정)
+    assert w(["6_삼각지", "6_효창공원앞", "GJ_효창공원앞", "GJ_용산"]) == 2.0       # 응암행 → 양원행 (D-114a)
+    assert w(["GJ_공덕", "GJ_효창공원앞", "6_효창공원앞", "6_공덕"]) == 2.0         # 양원행 → 응암행
 
 
 def test_gimpo_unchanged_after_key_change():
