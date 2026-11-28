@@ -8,18 +8,22 @@ scripts/v2/60_check_d115_order.py — D-115c (사후) S1 JSON 차이 원인 검�
 
 이 스크립트는 판정을 바꾸지 않는다. 원인이 행 순서뿐인지 확인만 한다.
 
+D-115c2 (사후 검사 보완, 사용자 요청 2026-11-28): O0·O1 세부 분류·O5 추가, 산출 이름 `d115_order_check_v2`.
+
 | 검사 | 내용 |
 |---|---|
-| O1 | 59 의 JSON 차이가 모두 이름이 `examples` 로 끝나는 키 |
+| O0 | 정렬 키 (설정, 3-B 켬, 날짜, 시각, 출발, 도착) 가 모든 원자료 파일에서 고유 (실행 순서와 무관한 식별자) |
+| O1 | 59 의 JSON 차이가 모두 이름이 `examples` 로 끝나는 키 + 원자료 불일치 0. 키마다 **순서만 다름**(같은 항목 묶음) / **구성 다름**(앞 N건 선정이 달라짐) 구분 |
 | O2 | 두 실행의 원자료 행 순서가 실제로 다름 (base 기준, 같은 자리 행 비율) |
 | O3 | 원자료를 (설정, 날짜, 시각, 출발, 도착) 순으로 정렬한 뒤 53 의 집계 함수(base·B3·B6·B7·B5·CMP·B4)로 다시 계산하면 d114a 와 d115 가 **보기 목록까지 모두 같음** |
-| O4 | 다시 계산한 값에서 보기 목록·시간을 빼면 각 실행의 원래 53 JSON 과 같음 (다시 계산이 원래 계산과 같은 식이라는 확인) |
+| O4 | 다시 계산한 값에서 보기 목록·시간을 빼면 각 실행의 원래 53 JSON 과 같음 (정렬과 무관한 집계값 보존) |
+| O5 | 각 실행의 원자료를 **저장된 행 순서 그대로** 다시 계산하면 그 실행의 원래 53 JSON 이 보기 목록까지 재현됨 (보기 목록 = 같은 자료 + 그 실행의 행 순서만의 함수) |
 
 실행 (사용자 PC, 1~3분 (미확인))
 ----
     python scripts/v2/60_check_d115_order.py
 
-산출: reports/v2/d115_order_check.{md,json}. 이미 있으면 멈춘다 (다시 하려면 --tag). 종료 코드 0 = O1~O4 모두 통과.
+산출: reports/v2/d115_order_check_v2.{md,json}. 이미 있으면 멈춘다 (다시 하려면 --tag). 종료 코드 0 = O0~O5 모두 통과. 이 검사는 D-115 판정(S1 실패)을 바꾸지 않는다.
 """
 from __future__ import annotations
 
@@ -36,7 +40,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "app" / "streamlit")]
 REP = ROOT / "reports" / "v2"
 MARTS = ROOT / "data" / "marts" / "v2"
-NAME = "d115_order_check"
+NAME = "d115_order_check_v2"
 TAGS = ("d114a", "d115")
 SECTIONS = ("base", "B3", "B7", "B6", "B5", "CMP", "B4")
 TIME_KEYS = {"sec_mean", "sec_p95", "sec_max", "build_max"}
@@ -71,6 +75,31 @@ def diff(a, b, p="") -> list:
             out += [f"{p}.{k} (한쪽에만)"] if (k not in a or k not in b) else diff(a[k], b[k], f"{p}.{k}")
         return out
     return [] if a == b else [p]
+
+
+def get_path(J: dict, path: str):
+    x = J
+    for k in path.strip(".").split("."):
+        x = x.get(k) if isinstance(x, dict) else None
+    return x
+
+
+def classify(a, b) -> dict:
+    """보기 목록 둘: 순서만 다름 / 구성 다름."""
+    da = [json.dumps(v, ensure_ascii=False, sort_keys=True, default=str) for v in (a or [])]
+    db = [json.dumps(v, ensure_ascii=False, sort_keys=True, default=str) for v in (b or [])]
+    common = len(set(da) & set(db))
+    kind = "같음" if da == db else ("순서만 다름" if sorted(da) == sorted(db) else "구성 다름")
+    return {"kind": kind, "n": [len(da), len(db)], "common": common,
+            "only_d114a": len(set(da) - set(db)), "only_d115": len(set(db) - set(da))}
+
+
+def key_dups(R: dict) -> dict:
+    out = {}
+    for n, df in R.items():
+        k = [c for c in SORT if c in df.columns]
+        out[n] = int(df.duplicated(k).sum())
+    return out
 
 
 def recompute(m53, tag: str, sort: bool) -> dict:
@@ -117,6 +146,16 @@ def main() -> int:
     for t in TAGS:
         print(f"  {t}: 정렬 뒤 다시 계산", flush=True)
         S_sorted[t], raw[t] = recompute(m53, t, sort=True)
+    dups = {t: key_dups(raw[t]) for t in TAGS}
+    o0 = all(v == 0 for d in dups.values() for v in d.values())
+    cls = {p: classify(get_path(J[TAGS[0]], p), get_path(J[TAGS[1]], p)) for p in jd}
+    S_orig = {}
+    for t in TAGS:
+        print(f"  {t}: 저장 순서 그대로 다시 계산", flush=True)
+        S_orig[t], _ = recompute(m53, t, sort=False)
+    o5 = {t: diff(strip(S_orig[t], False), strip({k: J[t].get(k) for k in SECTIONS if k in S_orig[t]}, False))
+          for t in TAGS}
+    o5_pass = all(not v for v in o5.values())
     ka = raw[TAGS[0]]["base"][["date", "hhmm", "o", "d"]].astype(str).agg("|".join, axis=1)
     kb = raw[TAGS[1]]["base"][["date", "hhmm", "o", "d"]].astype(str).agg("|".join, axis=1)
     ua = pd.read_parquet(MARTS / f"korail_3b_eval_{TAGS[0]}" / "base.parquet")
@@ -132,28 +171,43 @@ def main() -> int:
         orig = {k: J[t].get(k) for k in SECTIONS if k in S_sorted[t]}
         o4[t] = diff(strip(S_sorted[t], True), strip(orig, True))
     o4_pass = all(not v for v in o4.values())
-    S = {"O1": {"pass": o1, "json_diff": jd}, "O2": {"pass": o2, "same_position_ratio": round(same_pos, 4)},
+    S = {"O0": {"pass": o0, "dups": dups}, "O1": {"pass": o1, "json_diff": jd, "classify": cls},
+         "O5": {"pass": o5_pass, "diff": {t: v[:50] for t, v in o5.items()}}, "O2": {"pass": o2, "same_position_ratio": round(same_pos, 4)},
          "O3": {"pass": o3, "diff": d3[:50]}, "O4": {"pass": o4_pass, "diff": {t: v[:50] for t, v in o4.items()}},
-         "pass": o1 and o2 and o3 and o4_pass}
+         "pass": o0 and o1 and o2 and o3 and o4_pass and o5_pass,
+         "note": "사후 원인 분석. D-115 원래 판정(S1 실패, 채택 보류)은 바꾸지 않는다."}
     ok = lambda b: "✓" if b else "✗"
-    L = ["# D-115c 검사 — S1 JSON 차이가 행 순서 때문인가", "",
-         "기준: 59 결과(d115_compare)를 본 뒤 만든 **사후 검사**. 판정은 바꾸지 않고 원인만 확인한다.", "",
+    L = ["# D-115c 검사 (v2) — S1 JSON 차이가 행 순서 때문인가", "",
+         "기준: 59 결과(d115_compare)를 본 뒤 만든 **사후 검사**. D-115 원래 판정(S1 실패 → 채택 보류)은 바꾸지 않고, "
+         "원인만 따로 기록한다.", "",
          "| 검사 | 결과 | 값 |", "|---|---|---|",
+         f"| O0 정렬 키 고유 (모든 파일) | {ok(o0)} | 중복 {sum(v for d in dups.values() for v in d.values())} |",
          f"| O1 차이 = 모두 `*examples` 키, 원자료 행 불일치 0 | {ok(o1)} | {len(jd)}곳 |",
          f"| O2 두 실행의 원자료 행 순서가 다름 | {ok(o2)} | base 같은 자리 행 비율 {same_pos:.1%} |",
          f"| O3 정렬 뒤 다시 계산 → 보기 목록까지 같음 | {ok(o3)} | 차이 {len(d3)}곳 |",
          f"| O4 다시 계산 = 원래 53 JSON (보기·시간 제외) | {ok(o4_pass)} | "
-         + " · ".join(f"{t} 차이 {len(v)}" for t, v in o4.items()) + " |", "",
+         + " · ".join(f"{t} 차이 {len(v)}" for t, v in o4.items()) + " |",
+         f"| O5 저장 순서 그대로 다시 계산 = 원래 JSON (보기 포함) | {ok(o5_pass)} | "
+         + " · ".join(f"{t} 차이 {len(v)}" for t, v in o5.items()) + " |", "",
+         "## O1 보기 목록 차이 분류", "", "| 키 | 분류 | 건수 (d114a / d115) | 공통 | d114a 에만 | d115 에만 |",
+         "|---|---|---|---|---|---|"]
+    L += [f"| `{p}` | {c['kind']} | {c['n'][0]} / {c['n'][1]} | {c['common']} | {c['only_d114a']} | {c['only_d115']} |"
+          for p, c in cls.items()]
+    L += ["",
          f"## 결과: **{'원인 = 행 순서뿐' if S['pass'] else '행 순서만으로 설명 안 됨'}**", ""]
     if d3:
         L += ["O3 차이:", ""] + [f"- {p}" for p in d3[:30]] + [""]
-    for t, v in o4.items():
-        if v:
-            L += [f"O4 차이 ({t}):", ""] + [f"- {p}" for p in v[:30]] + [""]
+    for lab, dd in (("O4", o4), ("O5", o5)):
+        for t, v in dd.items():
+            if v:
+                L += [f"{lab} 차이 ({t}):", ""] + [f"- {p}" for p in v[:30]] + [""]
+    L += ["## 읽는 법", "",
+          "- 구성 다름 = 행 순서가 달라 '앞 N건'에 뽑힌 사례가 달라진 것. 전체 사례 집합이 같은지는 O3(정렬 뒤 같음)·O5(각 실행 순서로 재현)로 확인한다.",
+          "- 이 검사가 모두 통과해도 D-115 의 S1 판정은 실패 그대로다. 최종 채택은 53 결정성 수정 뒤 새 실험(사전 등록)에서 정한다.", ""]
     (REP / f"{name}.md").write_text("\n".join(L) + "\n", encoding="utf-8", newline="\n")
     (REP / f"{name}.json").write_text(json.dumps(S, ensure_ascii=False, indent=1, default=str) + "\n",
                                       encoding="utf-8", newline="\n")
-    print(f"  O1 {ok(o1)} · O2 {ok(o2)} (같은 자리 {same_pos:.1%}) · O3 {ok(o3)} · O4 {ok(o4_pass)} → "
+    print(f"  O0 {ok(o0)} · O1 {ok(o1)} ({', '.join(sorted({c['kind'] for c in cls.values()}))}) · O5 {ok(o5_pass)} · O2 {ok(o2)} (같은 자리 {same_pos:.1%}) · O3 {ok(o3)} · O4 {ok(o4_pass)} → "
           f"{'원인 = 행 순서뿐' if S['pass'] else '행 순서만으로 설명 안 됨'}", flush=True)
     print(f"  보고서: {REP / (name + '.md')}", flush=True)
     return 0 if S["pass"] else 1
