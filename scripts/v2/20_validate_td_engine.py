@@ -43,6 +43,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from yeoyuro_v2 import load_v1                                     # noqa: E402
+from yeoyuro_v2.time_dependent import g1_name, g1_tag                  # noqa: E402  (D-117 G1 산출 이름)
 from yeoyuro_v2.time_dependent import (TDRouter, TimeDependentEvaluator,  # noqa: E402
                                        parse_hhmm, bin_index_of)
 from yeoyuro_v2.shift_rules import T0, route_shift, is_calm        # noqa: E402
@@ -178,7 +179,7 @@ def main(argv=None) -> int:
     df = pd.DataFrame(rows)
     out_dir = ROOT / "reports" / "v2"
     out_dir.mkdir(parents=True, exist_ok=True)
-    df.to_csv(out_dir / "td_engine_validation_detail.csv", index=False, encoding="utf-8-sig")
+    df.to_csv(out_dir / g1_name("td_engine_validation_detail.csv"), index=False, encoding="utf-8-sig")
 
     # ---------------- 집계
     df["d_exp100"] = df.exp100_step - df.exp100_fixed
@@ -264,9 +265,9 @@ def main(argv=None) -> int:
         "- D 의 판정 일치율이 낮으면 bin 정책이 결론을 좌우한다는 뜻이므로 v2.3 sensitivity 에 반드시 포함한다.",
         "- E 의 K10 일치율이 낮으면 K 를 올리거나 후보 생성 방식을 바꿔야 한다.",
     ]
-    (out_dir / "td_engine_validation.md").write_text("\n".join(lines), encoding="utf-8")
+    (out_dir / g1_name("td_engine_validation.md")).write_text("\n".join(lines), encoding="utf-8")
     print("\n".join(lines[8:]))
-    print(f"\n저장: {out_dir / 'td_engine_validation.md'}")
+    print(f"\n저장: {out_dir / g1_name('td_engine_validation.md')}")
     return 0 if len(reg_fail) == 0 else 1
 
 

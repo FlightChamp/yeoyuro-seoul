@@ -44,6 +44,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from yeoyuro_v2 import load_v1                                       # noqa: E402
+from yeoyuro_v2.time_dependent import g1_name, g1_tag                  # noqa: E402  (D-117 G1 산출 이름)
 from yeoyuro_v2.shift_rules import T0                                 # noqa: E402
 from yeoyuro_v2.temporal_shift import evaluate_time_shift            # noqa: E402
 from yeoyuro_v2.time_dependent import TDRouter, parse_hhmm, bin_index_of  # noqa: E402
@@ -144,8 +145,8 @@ def main(argv=None) -> int:
     od = pd.DataFrame(od_rows)
     mdir = ROOT / "data" / "marts" / "v2"
     mdir.mkdir(parents=True, exist_ok=True)
-    mart.to_parquet(mdir / "temporal_shift_mart.parquet", index=False)
-    od.to_parquet(mdir / "temporal_shift_od_summary.parquet", index=False)
+    mart.to_parquet(mdir / g1_name("temporal_shift_mart.parquet"), index=False)
+    od.to_parquet(mdir / g1_name("temporal_shift_od_summary.parquet"), index=False)
 
     def pct(x):
         x = list(x)
@@ -260,9 +261,9 @@ def main(argv=None) -> int:
     ]
     rdir = ROOT / "reports" / "v2"
     rdir.mkdir(parents=True, exist_ok=True)
-    (rdir / "temporal_shift_report.md").write_text("\n".join(L), encoding="utf-8")
+    (rdir / g1_name("temporal_shift_report.md")).write_text("\n".join(L), encoding="utf-8")
     print("\n".join(L[9:]))
-    print(f"\n저장: {rdir / 'temporal_shift_report.md'}")
+    print(f"\n저장: {rdir / g1_name('temporal_shift_report.md')}")
     return 0 if not bad else 1
 
 

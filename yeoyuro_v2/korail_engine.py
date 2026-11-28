@@ -651,6 +651,7 @@ class KorailTDEvaluator(td.TimeDependentEvaluator):
         congs_edge, cs, cd = [], 0.0, 0.0
         max_c = -np.inf
         bins_used, oow, n_tr, init_wait = set(), False, 0, 0.0
+        clock_wait = 0.0                                   # D-117 (G1): 시각에만 넣는 첫 대기
         waits, no_service = [], None
 
         def ride_block(u, v, t0, dur, kind):
@@ -713,11 +714,19 @@ class KorailTDEvaluator(td.TimeDependentEvaluator):
             if self.include_initial_wait and not np.isnan(w.E):
                 init_wait = w.E
                 t += init_wait
+            elif self.first_wait_clock and not np.isnan(w.E):
+                clock_wait = w.E                            # D-117 (G1): 시각만 진행 (R4 비용 제외)
+                t += clock_wait
         elif self.include_initial_wait and first is not None:
             u, v = path[first["i0"]], path[first["i0"] + 1]
             m = self.edge_meta[(u, v)]
             init_wait = self._wait(m["line"], m["from_station"], m["direction"], t)
             t += init_wait
+        elif self.first_wait_clock and first is not None:
+            u, v = path[first["i0"]], path[first["i0"] + 1]
+            m = self.edge_meta[(u, v)]
+            clock_wait = self._wait(m["line"], m["from_station"], m["direction"], t)
+            t += clock_wait
 
         prev_was_ride = False
         for i, (u, v) in enumerate(zip(path, path[1:])):
@@ -798,7 +807,7 @@ class KorailTDEvaluator(td.TimeDependentEvaluator):
         known = [c for c in congs_edge if not np.isnan(c)]
         return KorailTDResult(
             path=list(path), policy=self.policy, depart_min=depart_min, arrive_min=t,
-            actual_time_min=t - depart_min, perceived_time_min=perceived + init_wait,
+            actual_time_min=t - depart_min - clock_wait, perceived_time_min=perceived + init_wait,
             in_vehicle_min=running + dwell, running_time_min=running, dwell_time_min=dwell,
             transfer_walk_min=walk, transfer_wait_min=wait, initial_wait_min=init_wait,
             transfer_count=n_tr,
@@ -806,7 +815,7 @@ class KorailTDEvaluator(td.TimeDependentEvaluator):
             avg_congestion_edge=float(np.mean(known)) if known else float("nan"),
             avg_congestion_time=cs / cd if cd else float("nan"),
             exposure=exp, exposure_p90=exp90, bins_used=tuple(sorted(bins_used)),
-            out_of_window=oow, trace=trace,
+            out_of_window=oow, trace=trace, clock_wait_min=clock_wait,
             korail=any_kor or kor_min > 0, korail_ride_min=kor_min,
             congestion_judgement=JUDGE_EXCLUDED, no_service_reason=no_service, korail_waits=waits,
             line1_splits=splits_used, **self.meta_3b(legs))

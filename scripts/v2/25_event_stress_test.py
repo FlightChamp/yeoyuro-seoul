@@ -39,6 +39,7 @@ sys.path.insert(0, str(ROOT))
 
 from yeoyuro_v2.od_shiftability import TYPES, build_evidence, classify   # noqa: E402
 from yeoyuro_v2.shift_rules import T1                                    # noqa: E402
+from yeoyuro_v2.time_dependent import g1_name, g1_tag                  # noqa: E402  (D-117 G1 산출 이름)
 
 PREREG = "docs/v2/preregistration_v25.md"
 PREREG_CODE = "yeoyuro_v2/shift_rules.py"
@@ -193,7 +194,7 @@ def main(argv=None) -> int:
     print(f"사전 등록: {'확인 ' + pr['commit'][:8] + ' (' + pr['date'] + ')' if pr['ok'] else '미확인'}")
 
     mdir = ROOT / "data" / "marts" / "v2"
-    evp = mdir / "event_scenario_evidence.pkl.gz"
+    evp = mdir / g1_name("event_scenario_evidence.pkl.gz")
     disp = pd.read_csv(ROOT / "data" / "master" / "station_display_master.csv")
     keys = disp.station_key.tolist()
 
@@ -224,7 +225,7 @@ def main(argv=None) -> int:
         print(f"evidence 재사용: {len(units):,}단위")
     else:
         # 체크포인트: 50작업마다 저장. 중간에 끊기면 같은 명령으로 다시 실행하면 이어서 한다.
-        part = mdir / "event_scenario_evidence.partial.pkl.gz"
+        part = mdir / g1_name("event_scenario_evidence.partial.pkl.gz")
         done = {}
         if part.exists():
             with gzip.open(part, "rb") as f:
@@ -296,7 +297,7 @@ def main(argv=None) -> int:
     df["event_sensitive_flag"] = df.treated & (df.baseline_type != df.event_shiftability_type)
     df["threshold_set_id"] = T1.set_id
     df["lambda_main"] = 0.3
-    df.to_parquet(mdir / "event_scenario_mart.parquet", index=False)
+    df.to_parquet(mdir / g1_name("event_scenario_mart.parquet"), index=False)
 
     # ------------------------------------------------------------------ 판정
     print("[3/3] 판정")
@@ -387,9 +388,9 @@ def main(argv=None) -> int:
           "- 이벤트 혼잡은 승하차 급증을 배수로 바꾼 시나리오다. 결론은 'λ=0.3 가정 아래'로만 쓴다.",
           "- 반증·판정 불가는 그대로 보고한다 (사전 등록 §5)."]
     rdir = ROOT / "reports" / "v2"
-    (rdir / "event_stress_test_report.md").write_text("\n".join(L), encoding="utf-8")
+    (rdir / g1_name("event_stress_test_report.md")).write_text("\n".join(L), encoding="utf-8")
     print("\n".join(L[6:]))
-    print(f"\n저장: {rdir / 'event_stress_test_report.md'}")
+    print(f"\n저장: {rdir / g1_name('event_stress_test_report.md')}")
     return 0
 
 

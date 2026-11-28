@@ -47,6 +47,8 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from yeoyuro_v2.time_dependent import g1_name                         # noqa: E402  (D-117 G1 산출 이름)
 MIN_SUPPORT = 5
 GROUPS = {"am": ("07:30", "08:00", "08:30"), "pm": ("17:30", "18:00", "18:30")}
 DIMS = ["congestion_exposure", "demand_weighted_exposure", "exposed_traversal_share",
@@ -64,13 +66,13 @@ def station_of(node: str) -> str:
 
 
 def main() -> int:
-    evp = ROOT / "data" / "marts" / "v2" / "od_shiftability_evidence.pkl.gz"
+    evp = ROOT / "data" / "marts" / "v2" / g1_name("od_shiftability_evidence.pkl.gz")
     if not evp.exists():
         print(f"[중단] {evp} 가 없습니다. 먼저 python scripts/v2/23_build_od_shiftability.py 를 실행하세요.")
         return 1
     with gzip.open(evp, "rb") as f:
         items = pickle.load(f)
-    mart = pd.read_parquet(ROOT / "data" / "marts" / "v2" / "od_shiftability_mart.parquet")
+    mart = pd.read_parquet(ROOT / "data" / "marts" / "v2" / g1_name("od_shiftability_mart.parquet"))
     if len(mart) != len(items):
         print("[중단] evidence 와 od_shiftability_mart 의 행 수가 다릅니다. 23 스크립트를 다시 실행하세요.")
         return 1
@@ -134,7 +136,7 @@ def main() -> int:
                      value_vars=DIMS, var_name="atlas_dimension", value_name="value")
     long["day_type"] = "weekday"
     long["threshold_set_id"] = mart.threshold_set_id.iloc[0]
-    out = ROOT / "data" / "marts" / "v2" / "mobility_atlas_mart.parquet"
+    out = ROOT / "data" / "marts" / "v2" / g1_name("mobility_atlas_mart.parquet")
     long.to_parquet(out, index=False)
 
     # ---------------------------------------------------------------- 리포트
@@ -185,9 +187,9 @@ def main() -> int:
         "이 둘의 강한 음의 상관은 발견이 아니라 정의의 결과다.",
     ]
     rdir = ROOT / "reports" / "v2"
-    (rdir / "mobility_atlas_report.md").write_text("\n".join(L), encoding="utf-8")
+    (rdir / g1_name("mobility_atlas_report.md")).write_text("\n".join(L), encoding="utf-8")
     print("\n".join(L))
-    print(f"\n저장: {out} ({len(long):,}행)\n저장: {rdir / 'mobility_atlas_report.md'}")
+    print(f"\n저장: {out} ({len(long):,}행)\n저장: {rdir / g1_name('mobility_atlas_report.md')}")
     return 0
 
 

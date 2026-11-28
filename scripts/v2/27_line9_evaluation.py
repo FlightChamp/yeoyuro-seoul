@@ -44,6 +44,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from yeoyuro_v2 import line9 as L9                                   # noqa: E402
+from yeoyuro_v2.time_dependent import g1_name, g1_tag                  # noqa: E402  (D-117 G1 산출 이름)
 from yeoyuro_v2.od_shiftability import TYPES, classify               # noqa: E402
 from yeoyuro_v2.shift_rules import T1                                 # noqa: E402
 
@@ -149,7 +150,7 @@ def main(argv=None) -> int:
     ap.add_argument("--allow-uncommitted", action="store_true")
     ap.add_argument("--smoke", action="store_true")
     args = ap.parse_args(argv)
-    TAG = "_smoke" if args.smoke else ""
+    TAG = ("_smoke" if args.smoke else "") + g1_tag()         # D-117: G1 켬이면 캐시·산출 따로
     nA, nB, nE = (6, 6, 3) if args.smoke else (300, 300, 100)
     t0 = time.time()
     pr = check_prereg()

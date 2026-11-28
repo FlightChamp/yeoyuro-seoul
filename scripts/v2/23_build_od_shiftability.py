@@ -47,6 +47,7 @@ sys.path.insert(0, str(ROOT))
 
 from yeoyuro_v2.od_shiftability import TYPES, build_evidence, classify   # noqa: E402
 from yeoyuro_v2.shift_rules import T0, T1                                # noqa: E402
+from yeoyuro_v2.time_dependent import g1_name, g1_tag                  # noqa: E402  (D-117 G1 산출 이름)
 
 PREREG = "docs/v2/preregistration_v23.md"
 PREREG_CODE = "yeoyuro_v2/shift_rules.py"
@@ -295,7 +296,7 @@ def main(argv=None) -> int:
 
     mdir = ROOT / "data" / "marts" / "v2"
     mdir.mkdir(parents=True, exist_ok=True)
-    evp = mdir / "od_shiftability_evidence.pkl.gz"
+    evp = mdir / g1_name("od_shiftability_evidence.pkl.gz")
 
     disp = pd.read_csv(ROOT / "data" / "master" / "station_display_master.csv")
     keys = disp.station_key.tolist()
@@ -351,7 +352,7 @@ def main(argv=None) -> int:
         "demand_proxy_w": round(float(wi), 4), "demand_proxy_method": "B_o*A_d/sumA (no decay)",
         "threshold_set_id": T1.set_id, "event_sensitive_flag": None,
     } for it, c, wi in zip(items, cls, w)])
-    mart.to_parquet(mdir / "od_shiftability_mart.parquet", index=False)
+    mart.to_parquet(mdir / g1_name("od_shiftability_mart.parquet"), index=False)
 
     # ------------------------------------------------------------------ 3. 판정
     print("[3/4] 가설 판정")
@@ -527,9 +528,9 @@ def main(argv=None) -> int:
     ]
     rdir = ROOT / "reports" / "v2"
     rdir.mkdir(parents=True, exist_ok=True)
-    (rdir / "od_shiftability_report.md").write_text("\n".join(L), encoding="utf-8")
+    (rdir / g1_name("od_shiftability_report.md")).write_text("\n".join(L), encoding="utf-8")
     print("\n".join(L[9:]))
-    print(f"\n저장: {rdir / 'od_shiftability_report.md'}")
+    print(f"\n저장: {rdir / g1_name('od_shiftability_report.md')}")
     return 0
 
 

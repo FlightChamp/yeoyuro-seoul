@@ -64,7 +64,7 @@ def name(code):
 
 def v1_check(n_limit=None) -> dict:
     mod, sr, disp = load_v1(ROOT)
-    m = pd.read_parquet(ROOT / "data" / "marts" / "v2" / "od_shiftability_mart.parquet")
+    m = pd.read_parquet(ROOT / "data" / "marts" / "v2" / td.g1_name("od_shiftability_mart.parquet"))   # D-117: 같은 시계의 mart
     if n_limit:
         m = m.sample(n=n_limit, random_state=42)
     r = KE.KorailTDRouter(ROOT, mod, sr, disp, "weekday", policy="step", k=5, multi_bin=True, include_korail=False)

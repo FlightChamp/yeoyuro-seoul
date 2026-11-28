@@ -671,6 +671,9 @@ def write_report(S: dict, dest: Path, tag: str = "") -> None:
          + (" · 사후 수정 D-105d ([판정 기록](../../docs/v2/korail_3b_eval_verdict.md))" if tag else ""),
          "- 재현: `python scripts/v2/53_evaluate_korail_3b.py --workers 8"
          + (f" --yen {S['yen']}" if S.get("yen") else "") + (f" --tag {tag}`" if tag else "`")]
+    if S.get("first_wait_clock"):                            # D-117: G1 켬 실행 표시
+        L.insert(-1, "- **G1 켬** (첫 승차 대기만큼 시각 진행, 비용 제외) — `YEOYURO_FIRST_WAIT_CLOCK=1` "
+                     "([사전 등록](../../docs/v2/preregistration_d117.md))")
     if "yen" in S:                                           # D-115d: 행 정렬·Yen 방식 기록 (재현 줄 앞에)
         L.insert(-1, f"- Yen 방식 **{S['yen']}** · 행은 고유 키로 정렬해 저장·집계 (D-115d, "
                      "[사전 등록](../../docs/v2/preregistration_d116.md))")
@@ -777,7 +780,8 @@ def main() -> int:
         ods_k3b, slots = ods_k3b[:4] + ods_k3b[-2:], SLOTS[:2] + SLOTS[3:4]
     workers = 1 if a.dry else a.workers
     S: dict = {"n_od": len(ods_k3b), "slots": slots, "variants": {k: str(v) for k, v in VARIANTS.items()},
-               "cand": a.cand, "cand_spec": KA.CAND_SPECS[a.cand], "yen": a.yen}
+               "cand": a.cand, "cand_spec": KA.CAND_SPECS[a.cand], "yen": a.yen,
+               "first_wait_clock": bool(td.FIRST_WAIT_CLOCK)}             # D-117 (G1)
     prev = REP / f"{name}.json"
     if a.only and prev.exists() and not a.dry:                  # 일부만 다시 돌리면 나머지는 지난 결과 유지
         S = {**json.loads(prev.read_text(encoding="utf-8")), **S}

@@ -42,6 +42,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from yeoyuro_v2 import load_v1                                   # noqa: E402
+from yeoyuro_v2.time_dependent import g1_name, g1_tag                  # noqa: E402  (D-117 G1 산출 이름)
 from yeoyuro_v2.time_dependent import (TDRouter, parse_hhmm, fmt_min,  # noqa: E402
                                        EXPOSURE_THRESHOLDS, bin_index_of)
 
@@ -160,7 +161,7 @@ def main(argv=None) -> int:
     mart = pd.DataFrame(rows)
     mdir = ROOT / "data" / "marts" / "v2"
     mdir.mkdir(parents=True, exist_ok=True)
-    mart.to_parquet(mdir / "route_profile_mart.parquet", index=False)
+    mart.to_parquet(mdir / g1_name("route_profile_mart.parquet"), index=False)
     vdf = pd.DataFrame(viol)
 
     # ------------------------------------------------------------------ 분석
@@ -248,9 +249,9 @@ def main(argv=None) -> int:
     ]
     rdir = ROOT / "reports" / "v2"
     rdir.mkdir(parents=True, exist_ok=True)
-    (rdir / "exposure_metrics_report.md").write_text("\n".join(L), encoding="utf-8")
+    (rdir / g1_name("exposure_metrics_report.md")).write_text("\n".join(L), encoding="utf-8")
     print("\n".join(L[8:]))
-    print(f"\n저장: {rdir / 'exposure_metrics_report.md'}")
+    print(f"\n저장: {rdir / g1_name('exposure_metrics_report.md')}")
     return 0 if vdf.empty else 1
 
 

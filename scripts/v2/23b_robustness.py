@@ -46,6 +46,7 @@ sys.path.insert(0, str(ROOT))
 
 from yeoyuro_v2.od_shiftability import TYPES, classify, is_oow              # noqa: E402
 from yeoyuro_v2.shift_rules import T1, reduction_ok                         # noqa: E402
+from yeoyuro_v2.time_dependent import g1_name, g1_tag                  # noqa: E402  (D-117 G1 산출 이름)
 
 # 23 스크립트는 프로세스 안에서 한 번만 불러온다. 여러 스크립트가 각자 불러오면 sys.modules["s23"] 가
 # 서로 다른 객체로 덮어써져 Windows(spawn) 멀티프로세싱에서 worker 함수를 찾지 못한다 (v2.6c 에서 발생).
@@ -180,7 +181,7 @@ def main(argv=None) -> int:
     ap.add_argument("--smoke", action="store_true", help="개발용 소규모 점검 (결과 파일 이름이 달라짐)")
     args = ap.parse_args(argv)
     global TAG
-    TAG = "_smoke" if args.smoke else ""
+    TAG = ("_smoke" if args.smoke else "") + g1_tag()         # D-117: G1 켬이면 캐시도 따로
     n_hold, n_ctrl = (8, 3) if args.smoke else (600, 75)
     t0 = time.time()
 
@@ -191,7 +192,7 @@ def main(argv=None) -> int:
         return 2
     print(f"사전 등록 부록: {'확인 ' + pr['commit'][:8] + ' (' + pr['date'] + ')' if pr['ok'] else '미확인'}")
 
-    evp = MDIR / "od_shiftability_evidence.pkl.gz"
+    evp = MDIR / g1_name("od_shiftability_evidence.pkl.gz")
     if not evp.exists():
         print("[중단] v2.3 evidence 가 없습니다. 먼저 python scripts/v2/23_build_od_shiftability.py 를 실행하세요.")
         return 1
@@ -393,7 +394,7 @@ def main(argv=None) -> int:
         "- 기준 미달은 그대로 보고하고, 사전 등록 부록에 적은 후속 조치만 따른다.",
         "- holdout 도 균등 무작위 OD × 평일 피크 6개 시각이다. 이동량 기준 일반화는 하지 않는다.",
     ]
-    out = ROOT / "reports" / "v2" / ("robustness_report_smoke.md" if args.smoke else "robustness_report.md")
+    out = ROOT / "reports" / "v2" / g1_name("robustness_report_smoke.md" if args.smoke else "robustness_report.md")
     out.write_text("\n".join(L), encoding="utf-8")
     print("\n".join(L[6:]))
     print(f"\n저장: {out}")

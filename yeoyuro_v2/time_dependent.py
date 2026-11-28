@@ -41,6 +41,7 @@ bin index 0 = 05:30~06:00, 38 = 00:30~01:00.
 from __future__ import annotations
 
 import math
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -98,6 +99,26 @@ class EdgeTrace:
     bins: tuple[int, ...] = ()
 
 
+# D-117 (G1): 첫 승차 대기만큼 시각을 진행할지. 비용(R4: actual·체감)에는 넣지 않는다.
+# 환경 변수 YEOYURO_FIRST_WAIT_CLOCK = "1" 켬 / "0" 끔. 측정(D-117) 동안 기본 끔.
+FIRST_WAIT_CLOCK = os.environ.get("YEOYURO_FIRST_WAIT_CLOCK", "0") == "1"
+
+
+def g1_name(name: str) -> str:
+    """D-117: G1 켬 산출 파일 이름 (끔 산출을 덮어쓰지 않게). 'a.parquet' → 'a_g1.parquet', 'a.pkl.gz' → 'a_g1.pkl.gz'."""
+    if not FIRST_WAIT_CLOCK:
+        return name
+    for ext in (".pkl.gz", ".parquet", ".md", ".csv", ".json"):
+        if name.endswith(ext):
+            return name[: -len(ext)] + "_g1" + ext
+    return name + "_g1"
+
+
+def g1_tag() -> str:
+    """D-117: 캐시 꼬리표용 ('_g1' 또는 '')."""
+    return "_g1" if FIRST_WAIT_CLOCK else ""
+
+
 @dataclass
 class TDResult:
     path: list[str]
@@ -121,6 +142,7 @@ class TDResult:
     bins_used: tuple[int, ...]
     out_of_window: bool
     trace: list[EdgeTrace] = field(default_factory=list)
+    clock_wait_min: float = 0.0      # D-117: 시각에만 넣은 첫 승차 대기 (비용 제외, G1 켬일 때)
 
     def summary(self) -> dict:
         d = {
@@ -166,6 +188,7 @@ class TimeDependentEvaluator:
         self.headway = headway
         self.policy = policy
         self.include_initial_wait = include_initial_wait
+        self.first_wait_clock = FIRST_WAIT_CLOCK      # D-117 (G1): 만들 때의 모듈 값
         # v2.5: 이벤트 배수 m 을 1 + (m-1)*event_scale 로 조정 (λ sensitivity. 1.0 = v1 λ=0.3 그대로)
         self.event_scale = float(event_scale)
         # v2.6: 이벤트 배수를 적용하지 않을 노선 (9호선 적용/미적용 sensitivity, D-047)
@@ -344,6 +367,7 @@ class TimeDependentEvaluator:
         oow = False
         n_tr = 0
         init_wait = 0.0
+        clock_wait = 0.0
 
         def ride_block(u, v, t0, dur, kind):
             nonlocal perceived, cong_time_sum, cong_time_den, max_c, oow
@@ -387,6 +411,11 @@ class TimeDependentEvaluator:
             m = self.edge_meta[first_ride]
             init_wait = self._wait(m["line"], m["from_station"], m["direction"], t)
             t += init_wait
+        elif self.first_wait_clock and first_ride:
+            # D-117 (G1): 첫 대기만큼 시각만 진행 (비용에는 넣지 않음, R4)
+            m = self.edge_meta[first_ride]
+            clock_wait = self._wait(m["line"], m["from_station"], m["direction"], t)
+            t += clock_wait
 
         prev_was_ride = False
         for i, (u, v) in enumerate(zip(path, path[1:])):
@@ -436,7 +465,7 @@ class TimeDependentEvaluator:
                     t += h
 
         in_vehicle = running + dwell
-        actual = t - depart_min
+        actual = t - depart_min - clock_wait
         return TDResult(
             path=list(path), policy=self.policy, depart_min=depart_min, arrive_min=t,
             actual_time_min=actual, perceived_time_min=perceived + init_wait,
@@ -447,7 +476,7 @@ class TimeDependentEvaluator:
             avg_congestion_edge=float(np.mean(congs_edge)) if congs_edge else float("nan"),
             avg_congestion_time=cong_time_sum / cong_time_den if cong_time_den else float("nan"),
             exposure=exp, exposure_p90=exp90, bins_used=tuple(sorted(bins_used)),
-            out_of_window=oow, trace=trace,
+            out_of_window=oow, trace=trace, clock_wait_min=clock_wait,
         )
 
 
