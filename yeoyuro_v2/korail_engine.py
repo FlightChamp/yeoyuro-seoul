@@ -356,9 +356,10 @@ def merge_pieces(a: KorailPieces, b: KorailPieces) -> KorailPieces:
     return p
 
 
-# D-115d: Yen 계산 방식. "v1" = v1 스코어러 `_yen` (D-115a 이전과 같은 계산, 기본값 — D-115 채택 보류),
-# "fast" = fast_yen (D-115a, 결과 같음을 D-116 에서 다시 판정). 53 --yen 으로 바꾼다.
-YEN_IMPL = "v1"
+# D-115d: Yen 계산 방식. "v1" = v1 스코어러 `_yen` (D-115a 이전과 같은 계산), "fast" = fast_yen (D-115a).
+# D-116b: 결정성 고친 53 으로 같은 조건 재측정 — 결과 동일(T0·T1)·필수 기준(T2)·p95 1.672초(T3) → fast 채택, 기본값 fast.
+# 53 --yen 으로 바꿀 수 있다.
+YEN_IMPL = "fast"
 YEN_IMPLS = ("v1", "fast")
 
 

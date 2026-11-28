@@ -136,7 +136,7 @@ def k3b_sample() -> list[tuple]:
 _W: dict = {}
 
 
-def _init_worker(cand: str, yen: str = "v1") -> None:
+def _init_worker(cand: str, yen: str = "fast") -> None:
     """작업자 프로세스 시작 (Windows 는 새로 import 하므로 설정을 다시 넣는다, D-111a). yen = D-115d Yen 방식."""
     from yeoyuro_v2 import korail_engine as KE
     _W["cand"] = cand
@@ -286,7 +286,7 @@ def run_jobs(jobs, workers) -> pd.DataFrame:
                 done += 1
             continue
         with Pool(min(workers, len(js)), initializer=_init_worker,
-                  initargs=(_W.get("cand", "v0"), _W.get("yen", "v1"))) as pool:
+                  initargs=(_W.get("cand", "v0"), _W.get("yen", "fast"))) as pool:
             for rs in pool.imap_unordered(plan_task, js, chunksize=1):
                 rows += rs
                 done += 1
@@ -670,7 +670,7 @@ def write_report(S: dict, dest: Path, tag: str = "") -> None:
          "- 규칙: [사전 등록 6절](../../docs/v2/preregistration_3b.md) D-105 (계산 전 고정) · 평가 도구 구현 기록 D-105c"
          + (" · 사후 수정 D-105d ([판정 기록](../../docs/v2/korail_3b_eval_verdict.md))" if tag else ""),
          "- 재현: `python scripts/v2/53_evaluate_korail_3b.py --workers 8"
-         + (f" --yen {S['yen']}" if S.get("yen") not in (None, "v1") else "") + (f" --tag {tag}`" if tag else "`")]
+         + (f" --yen {S['yen']}" if S.get("yen") else "") + (f" --tag {tag}`" if tag else "`")]
     if "yen" in S:                                           # D-115d: 행 정렬·Yen 방식 기록 (재현 줄 앞에)
         L.insert(-1, f"- Yen 방식 **{S['yen']}** · 행은 고유 키로 정렬해 저장·집계 (D-115d, "
                      "[사전 등록](../../docs/v2/preregistration_d116.md))")
@@ -756,11 +756,11 @@ def main() -> int:
     ap.add_argument("--tag", default="", help="재계산 꼬리표 (예: b → korail_3b_eval_b.md, 원자료도 따로). 첫 보고서는 덮어쓰지 않음")
     ap.add_argument("--cand", choices=sorted(KA.CAND_SPECS), default="v0",
                     help="3-B 켬 후보 탐색 설정 (D-111a). v0 = D-105e 그대로, v4 = D-110b 채택. v0 이 아니면 --tag 필수")
-    ap.add_argument("--yen", choices=["v1", "fast"], default="v1",
-                    help="Yen 계산 방식 (D-115d). v1 = 기본 (D-115a 이전과 같은 계산), fast = D-115a. fast 면 --tag 필수")
+    ap.add_argument("--yen", choices=["v1", "fast"], default="fast",
+                    help="Yen 계산 방식 (D-115d). fast = 기본 (D-116b 채택), v1 = D-115a 이전 계산. v1 이면 --tag 필수")
     a = ap.parse_args()
-    if a.yen != "v1" and not a.tag:
-        raise SystemExit("--yen fast 는 --tag 를 주세요 (예: --cand v4 --yen fast --tag d116f)")
+    if a.yen != "fast" and not a.tag:
+        raise SystemExit("--yen v1 은 --tag 를 주세요 (예: --cand v4 --yen v1 --tag d116v1)")
     if a.cand != "v0" and not a.tag:
         raise SystemExit("--cand v0 가 아니면 --tag 를 주세요 (첫 보고서·재계산 b 덮어쓰기 금지). 예: --cand v4 --tag d111")
     _init_worker(a.cand, a.yen)                             # 이 프로세스(작업자 1·앱 화면 사례)도 같은 설정

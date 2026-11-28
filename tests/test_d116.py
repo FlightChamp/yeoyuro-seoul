@@ -1,7 +1,7 @@
 """
 tests/test_d116.py — D-115d (D-116 사전 등록 2·5절): 53 결정성 + Yen 스위치
 
-- YEN_IMPL 기본값 = v1 (D-115 채택 보류)
+- YEN_IMPL 기본값 = fast (D-116b 채택. D-115d 때는 v1)
 - 53 sort_rows: 섞어 넣어도 같은 결과, 키가 겹치면 멈춤
 - 53 --yen 옵션: fast 는 --tag 필수, _init_worker 가 엔진 설정을 바꿈
 """
@@ -23,8 +23,8 @@ def _m53():
     return m
 
 
-def test_default_v1():
-    assert KE.YEN_IMPL == "v1" and KE.YEN_IMPLS == ("v1", "fast")
+def test_default_fast():
+    assert KE.YEN_IMPL == "fast" and KE.YEN_IMPLS == ("v1", "fast")        # D-116b
 
 
 def test_sort_rows_order_free():
@@ -58,8 +58,10 @@ def test_init_worker_sets_engine():
     try:
         m._init_worker("v4", "fast")
         assert KE.YEN_IMPL == "fast" and m._W["yen"] == "fast"
-        m._init_worker("v4")
+        m._init_worker("v4", "v1")
         assert KE.YEN_IMPL == "v1"
+        m._init_worker("v4")
+        assert KE.YEN_IMPL == "fast"                                        # D-116b 기본
         with pytest.raises(ValueError):
             m._init_worker("v4", "fastest")
     finally:
@@ -69,5 +71,5 @@ def test_init_worker_sets_engine():
 
 def test_53_cli_has_yen():
     src = (ROOT / "scripts" / "v2" / "53_evaluate_korail_3b.py").read_text(encoding="utf-8")
-    assert '"--yen", choices=["v1", "fast"], default="v1"' in src
-    assert "--yen fast 는 --tag 를 주세요" in src
+    assert '"--yen", choices=["v1", "fast"], default="fast"' in src
+    assert "--yen v1 은 --tag 를 주세요" in src

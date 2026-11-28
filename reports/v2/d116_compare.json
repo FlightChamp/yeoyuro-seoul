@@ -1,0 +1,353 @@
+{
+ "T0": {
+  "pass": true,
+  "files": {
+   "B4_3a.parquet": {
+    "rows": [
+     2472,
+     2472
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   },
+   "B4_3b.parquet": {
+    "rows": [
+     2472,
+     2472
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   },
+   "b1.00.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   },
+   "b1.60.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   },
+   "b2.78.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   },
+   "base.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   },
+   "k20.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   },
+   "m0.5.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   },
+   "m2.0.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   },
+   "maxonly.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   },
+   "noGC.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   },
+   "nodir.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   },
+   "u+1.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   },
+   "u-1.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   },
+   "x1.0.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "key_same": true,
+    "diff_rows": 0,
+    "diff_cols": {}
+   }
+  }
+ },
+ "T1": {
+  "pass": true,
+  "files": {
+   "B4_3a.parquet": {
+    "rows": [
+     2472,
+     2472
+    ],
+    "cols_same": true,
+    "equal": true
+   },
+   "B4_3b.parquet": {
+    "rows": [
+     2472,
+     2472
+    ],
+    "cols_same": true,
+    "equal": true
+   },
+   "b1.00.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "equal": true
+   },
+   "b1.60.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "equal": true
+   },
+   "b2.78.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "equal": true
+   },
+   "base.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "equal": true
+   },
+   "k20.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "equal": true
+   },
+   "m0.5.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "equal": true
+   },
+   "m2.0.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "equal": true
+   },
+   "maxonly.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "equal": true
+   },
+   "noGC.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "equal": true
+   },
+   "nodir.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "equal": true
+   },
+   "u+1.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "equal": true
+   },
+   "u-1.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "equal": true
+   },
+   "x1.0.parquet": {
+    "rows": [
+     1560,
+     1560
+    ],
+    "cols_same": true,
+    "equal": true
+   }
+  },
+  "json_diff": []
+ },
+ "T2": {
+  "items": {
+   "B1": true,
+   "B2": true,
+   "B3": true,
+   "B7": true,
+   "B10": true,
+   "B11": true,
+   "B13": true,
+   "errors": true,
+   "blank_stops": true
+  },
+  "pass": true,
+  "p95": 1.6719811749994733,
+  "values": {
+   "B1": [
+    0,
+    14,
+    14
+   ],
+   "B3": [
+    0,
+    0,
+    0
+   ],
+   "B7_hold": [],
+   "B10": 0,
+   "B13": [
+    0,
+    0
+   ],
+   "errors": 0,
+   "t5": [
+    183,
+    149,
+    true
+   ]
+  }
+ },
+ "T3": {
+  "pass": true,
+  "p95": 1.6719811749994733,
+  "target": 2.0
+ },
+ "T4": {
+  "sec": {
+   "d116v1": {
+    "p50": 0.6832924499999535,
+    "p95": 2.3644318449998534,
+    "max": 4.312963700000182,
+    "build_max": 3.5915663000005225,
+    "elapsed_sec": 3466
+   },
+   "d116f": {
+    "p50": 0.4940511000004335,
+    "p95": 1.6719811749994733,
+    "max": 3.4412302000000636,
+    "build_max": 4.2289505999997345,
+    "elapsed_sec": 2375
+   }
+  },
+  "ratio": {
+   "p50": 0.7230448690022363,
+   "p95": 0.7071386635801198,
+   "max": 0.7978806313625868,
+   "elapsed_sec": 0.6852279284477785
+  }
+ },
+ "verdict": "fast 채택",
+ "dry": false
+}
