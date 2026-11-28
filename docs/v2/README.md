@@ -36,6 +36,7 @@
 | [preregistration_3a2.md](preregistration_3a2.md) | Phase 3A-2 | 고정 (3A-2 계산 전, D-093) |
 | [d114_transfer_u.md](d114_transfer_u.md) | Phase 3-B | 사후 교체 기록 (D-114, 결과 전) — C3 환승 5연결 U 교체 |
 | [d114_verdict.md](d114_verdict.md) | Phase 3-B | 판정 (D-114b) — R1 통과, 교체 유지 |
+| [preregistration_d115.md](preregistration_d115.md) | Phase 3-B | 고정 (D-115, 구현 전) — 결과 불변 속도 개선, p95 ≤ 2.0초 |
 
 ## 공모전 버전 문서 (contest 브랜치 동결, 참고용)
 
