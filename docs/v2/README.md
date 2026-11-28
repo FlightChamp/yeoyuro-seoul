@@ -40,6 +40,7 @@
 | [d115_verdict.md](d115_verdict.md) | Phase 3-B | 판정 (D-115b) — 채택 보류, 원래 평가·사후 원인 분석 분리 |
 | [preregistration_d116.md](preregistration_d116.md) | Phase 3-B | 고정 (D-116, 구현 전) — 결정성 고친 53 으로 Yen v1 ↔ fast 재측정 |
 | [d116_verdict.md](d116_verdict.md) | Phase 3-B | 판정 (D-116b) — fast 채택, p95 1.672초 |
+| [preregistration_d117.md](preregistration_d117.md) | v2 전체 | 고정 (D-117, 구현 전) — G1 시간축 결함 수정 (두 엔진) |
 
 ## 공모전 버전 문서 (contest 브랜치 동결, 참고용)
 
