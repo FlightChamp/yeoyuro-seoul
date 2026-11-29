@@ -268,7 +268,7 @@ def run_app_checks() -> dict:
         _search(b, o, d, date, hm, mode) if not KA.is_korail_only(o, disp) and not KA.is_korail_only(d, disp) else None
         caps = " ".join(c.value for c in a.caption)
         mds = " ".join(m.value for m in a.markdown)
-        ext_labels = {"기대 소요", "시각표 확인 도착", "1~9호선만 이용 시"}
+        ext_labels = set(KA.EXT_METRIC_LABELS) | set(KA.EXT_METRIC_LABELS_OLD)   # D-118 이름 + 예전 이름
         base_on = [m for m in [(m.label, m.value, m.delta or "") for m in a.metric] if m[0] not in ext_labels]
         base_off = [(m.label, m.value, m.delta or "") for m in b.metric]
         R.setdefault("W6_W7", []).append({

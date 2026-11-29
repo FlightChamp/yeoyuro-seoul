@@ -67,6 +67,7 @@ _MG.refresh(ROOT, _MG.streamlit_clear)
 from yeoyuro_v2 import provenance as _PV  # noqa: E402 — 계산 출처 기록 (D-075)
 from yeoyuro_v2 import korail_app as _KA  # noqa: E402 — 광역철도 확장 토글 (D-101, 기본 끔)
 from yeoyuro_v2 import data_release as _DR  # noqa: E402 — 3-B 정차표 실행 모드·공개 정책 (D-112)
+from yeoyuro_v2 import ui_text as _UT  # noqa: E402 — 화면 문구·표시값 (D-118, 계산 값은 읽기만)
 from yeoyuro_v2.service_day import service_clock as _service_clock  # noqa: E402 — 심야 운행일 (D-103)
 
 st.set_page_config(page_title="여유로 서울", page_icon="🚇", layout="wide",
@@ -101,8 +102,8 @@ def line_sort_key(x):
     x = str(x)
     return (int(x[0]) if x[:1].isdigit() else 99, x)
 
-DISCLAIMER = ("표시된 혼잡도는 실시간 측정값이 아닌 **과거 패턴 기반 기대 혼잡도**입니다. "
-              "혼잡도는 정원 대비 승차 인원 비율이며, 100%는 열차 1칸 160명(좌석 54 + 입석 106) 기준입니다.")
+DISCLAIMER = ("표시된 혼잡도는 실시간 측정값이 아닌 **과거 패턴 기반 예상 혼잡도(기대값)**입니다. "
+              "혼잡도는 정원 대비 승차 인원 비율이며, 1~8호선은 100%가 열차 1칸 160명(좌석 54 + 입석 106) 기준입니다.")
 
 MODE_LABEL = {"calm": "혼잡 회피", "fast": "빠른 도착",
               "min_transfer": "환승 최소", "balanced": "균형"}
@@ -539,8 +540,8 @@ for k, v in DEFAULTS.items():
 # --------------------------------------------------------------------------
 NAV = {"경로 추천": ["경로", "시간 바꿔 보기"],
        "혼잡 탐색": ["역·노선별", "네트워크 지도"],
-       "이벤트 분석": ["시나리오", "과거 데이터"],
-       "프로젝트 & 검증": []}
+       "이벤트 분석": ["혼잡 변화 시뮬레이션", "실제 승하차 데이터"],
+       "프로젝트 소개·검증": []}
 PAGES = list(NAV)
 VIEW_KEY = {"경로 추천": "view_route", "혼잡 탐색": "view_explore", "이벤트 분석": "view_event"}
 # 예전 메뉴 이름(북마크·테스트·이전 세션) → (페이지, subview)
@@ -548,16 +549,21 @@ LEGACY_MENU = {"쾌적 경로 찾기": ("경로 추천", "경로"),
                "시간 분산": ("경로 추천", "시간 바꿔 보기"),
                "혼잡 분산 지도": ("혼잡 탐색", "네트워크 지도"),
                "시간대별 혼잡 조회": ("혼잡 탐색", "역·노선별"),
-               "이벤트 시나리오": ("이벤트 분석", "시나리오"),
-               "이벤트 혼잡 경보": ("이벤트 분석", "과거 데이터"),
+               "이벤트 시나리오": ("이벤트 분석", "혼잡 변화 시뮬레이션"),
+               "이벤트 혼잡 경보": ("이벤트 분석", "실제 승하차 데이터"),
                "빠른 환승 안내": ("경로 추천", "경로"),        # 독립 메뉴 제거 → 경로 결과의 환승 구간에 포함
-               "프로젝트 소개 및 검증 리포트": ("프로젝트 & 검증", None),
+               "프로젝트 소개 및 검증 리포트": ("프로젝트 소개·검증", None),
+               "프로젝트 & 검증": ("프로젝트 소개·검증", None),
                "노선도 편집": ("노선도 편집", None)}
 MENUS = PAGES                     # 하위 호환 (예전 코드가 MENUS 를 참조)
+# D-118: 이름을 바꾼 메뉴·subview — 예전 이름(세션·북마크·테스트)으로 들어와도 새 이름으로 연다
+PAGE_ALIAS = {"프로젝트 & 검증": "프로젝트 소개·검증"}
+VIEW_ALIAS = {"시나리오": "혼잡 변화 시뮬레이션", "과거 데이터": "실제 승하차 데이터"}
 
 RESULT_NOTE = "ⓘ 과거 패턴 기반 기대값 · 실시간 정보 아님"
-STRUCTURAL_LABEL = "회피 어려움"
-STRUCTURAL_HELP = "정해진 경로·시간 대안 범위에서 개선안이 발견되지 않은 이동"
+STRUCTURAL_LABEL = "혼잡 회피 어려움"
+STRUCTURAL_HELP = ("정해진 경로·시간 대안 범위에서 개선안이 발견되지 않은 이동 "
+                   "(탐색 조건 안에서 찾지 못했다는 뜻이며, 이동이 불가능하다는 뜻은 아님)")
 
 # 공유 입력: canonical(일반 key, source of truth) ↔ widget key.
 #   widget → canonical : 각 위젯의 on_change
@@ -774,8 +780,42 @@ def _ext_current():
     return st.session_state.get("ext_result")
 
 
-def render_extension(plan, searched: bool):
-    """확장 카드 (A3~A7, C2~C5). 기존 결과 카드 아래에 따로 그린다."""
+def _route_lines_text(ev) -> str:
+    """1~9호선 경로 dict → '5호선 → 6호선'."""
+    out = []
+    for sg in ev.get("segments") or []:
+        if sg.get("kind") == "ride" and sg["line"] not in out:
+            out.append(sg["line"])
+    return " → ".join(line_label(x) for x in out) or "-"
+
+
+def render_ext_compare(base_ev, b, mode_label: str):
+    """D-118 (UI-08): 1~9호선 추천 경로 vs 광역철도 포함 경로 핵심 비교. 값은 두 엔진 결과 그대로 (빼서 만든 값 없음).
+
+    예상 소요시간·예상 도착(기대값)은 두 경로가 같은 정의. 시각표 확인 도착은 광역 경로만 (계획 시각표의 개별 열차).
+    """
+    ts = _UT.time_summary(base_ev)
+    unknown = any(lg.korail for lg in b.legs)
+    known = [lg.max_congestion for lg in b.legs if not lg.korail and lg.max_congestion is not None]
+    ext_cong = ("혼잡도 미확인 구간 포함" + (" (확인된 구간 최대 %.0f%%)" % max(known) if known else "")
+                if unknown else ("최대 %.0f%%" % max(known) if known else "-"))
+    rows = [
+        ["추천 기준", "%s 모드 추천" % mode_label, "소요시간 (계획 시각표로 열차 연결 확인)"],
+        [_UT.TERM_TIME + " (첫 대기 제외)", "%.0f분" % base_ev["actual_time_min"], "%.0f분" % b.expected_min],
+        [_UT.TERM_ARRIVE + " (기대값)", ts["arrive"] if ts else "-", b.expected_arrive or "-"],
+        ["시각표 확인 도착 (개별 열차)", "- (기대값으로만 계산)", b.train_arrive or "-"],
+        ["이용 노선", _route_lines_text(base_ev), " → ".join(dict.fromkeys(line_label(lg.line) for lg in b.legs))],
+        ["환승", "%d회" % base_ev["transfer_count"], "%d회" % b.transfers],
+        ["혼잡도", "최대 %.0f%%" % (base_ev["max_congestion"] or 0), ext_cong],
+    ]
+    st.markdown("**1~9호선 추천 경로와 비교**")
+    st.dataframe(pd.DataFrame(rows, columns=["항목", "1~9호선 추천 경로", "광역철도 포함 경로"]),
+                 hide_index=True, width="stretch")
+    st.caption(_KA.COMPARE_NOTE + " " + _UT.EXPECTED_VS_TIMETABLE)
+
+
+def render_extension(plan, searched: bool, base_ev=None):
+    """확장 카드 (A3~A7, C2~C5). 기존 결과 카드 아래에 따로 그린다. base_ev = 1~9호선 추천 경로 (있으면 비교 표, D-118)."""
     st.markdown("#### 🚆 " + _KA.CARD_TITLE)
     if plan is None:
         if searched:
@@ -803,16 +843,20 @@ def render_extension(plan, searched: bool):
         elif plan.status == "no_benefit":
             st.info(_KA.NO_BENEFIT if getattr(plan, "reference", None) is None else _KA.NO_BENEFIT_WITH_REF)
             if b is not None:
-                st.caption("1~9호선 경로 기대 소요 %.0f분 · 시각표 확인 %s 도착" % (b.expected_min, b.train_arrive or "-"))
+                st.caption("1~9호선 경로 예상 소요시간 %.0f분 · 시각표 확인 %s 도착" % (b.expected_min, b.train_arrive or "-"))
         else:
+            if base_ev is not None:                      # D-118 (UI-08): 기본 추천과 나란히 비교
+                render_ext_compare(base_ev, b, MODE_LABEL.get(st.session_state.get("q_mode"), "선택한"))
+            L_EXP, L_TT, L_BASE = _KA.EXT_METRIC_LABELS
             c1, c2, c3 = st.columns(3)
-            c1.metric("기대 소요", "%.0f분" % b.expected_min, help=_KA.BASIS_EXPECTED)
-            c2.metric("시각표 확인 도착", b.train_arrive or "-", help=_KA.BASIS_TIMETABLE)
+            c1.metric(L_EXP, "%.0f분" % b.expected_min, help=_KA.BASIS_EXPECTED)
+            c2.metric(L_TT, b.train_arrive or "-", help=_KA.BASIS_TIMETABLE)
             if plan.baseline_min is not None:
-                c3.metric("1~9호선만 이용 시", "%.0f분" % plan.baseline_min,
-                          delta="%+.0f분" % (b.expected_min - plan.baseline_min), delta_color="inverse")
+                c3.metric(L_BASE, "%.0f분" % plan.baseline_min,
+                          delta="%+.0f분" % (b.expected_min - plan.baseline_min), delta_color="inverse",
+                          help=_KA.BASELINE_HELP)
             else:
-                c3.metric("1~9호선만 이용 시", "해당 없음", help="코레일 전용 역이라 1~9호선만으로는 갈 수 없습니다.")
+                c3.metric(L_BASE, "해당 없음", help="코레일 전용 역이라 1~9호선만으로는 갈 수 없습니다.")
             if b.first_wait_min is not None and b.train_arrive:          # D-109 C6
                 st.caption(_KA.FIRST_WAIT_NOTE % b.first_wait_min)
             st.markdown("**✅ %s** · 환승 %d회" % (_KA.CONNECT_LABEL.get(b.status, b.status), b.transfers))   # D-109 C1
@@ -834,7 +878,7 @@ def render_extension(plan, searched: bool):
                     st.caption(_KA.FIRST_WAIT_RIDES % b.first_wait_min)
         ref = getattr(plan, "reference", None)
         if ref is not None:                              # 공항철도: 연결은 계산했지만 확정 추천 아님 (D-105 2절·B13)
-            st.markdown("**📎 %s** · 기대 소요 %.0f분 · 환승 %d회" % (_KA.REFERENCE_TITLE, ref.expected_min, ref.transfers))
+            st.markdown("**📎 %s** · 예상 소요시간 %.0f분 · 환승 %d회" % (_KA.REFERENCE_TITLE, ref.expected_min, ref.transfers))
             st.caption(_KA.AR_REFERENCE)
             for lg in ref.legs:
                 st.markdown("%s **%s → %s** <span style='background:#FFF4CC;border-radius:4px;padding:1px 6px;"
@@ -859,11 +903,27 @@ def render_extension(plan, searched: bool):
             st.caption(_KA.BASIS_TIMETABLE)
 
 
+def render_map_legend():
+    """D-118 (UI-04): 노선도 범례. 회색 점선 이유를 '확장 꺼짐'과 '이 환경에서 자료를 쓸 수 없음'으로 나눈다.
+    켜진 노선·끈 이유는 실제 상태(k3b_on·_k3b_source)에서 읽는다. 이유 코드는 화면에 내보내지 않는다."""
+    src = _k3b_source()
+    lg = _UT.map_legend(ext_on(), k3b_on(), getattr(src, "reasons", {}), getattr(src, "mode", "local"))
+    solid = ("<svg width='26' height='8'><line x1='1' y1='4' x2='25' y2='4' stroke='%s' stroke-width='4'/></svg>"
+             % PRIMARY)
+    dot = ("<svg width='26' height='8'><line x1='1' y1='4' x2='25' y2='4' stroke='%s' stroke-width='3' "
+           "stroke-dasharray='2 4' stroke-linecap='round'/></svg>" % PLANNED_LINE)
+    rows = ["%s %s" % (solid, lg["solid"])] + ["%s %s" % (dot, t) for t in lg["dotted"]]
+    st.markdown("<div style='font-size:0.8rem;color:#4B5563;line-height:1.7'>" + "<br>".join(rows)
+                + "<br>⭕ " + lg["endpoints"] + "</div>", unsafe_allow_html=True)
+    st.caption(lg["howto"] + (" " + lg["hint"] if lg["hint"] else ""))
+
+
 def _go(page: str, view: str | None = None):
     """사이드바·CTA·링크 버튼 공통 이동 (on_click 콜백)."""
+    page = PAGE_ALIAS.get(page, page)
     st.session_state["nav_page"] = page
     if view and page in VIEW_KEY:
-        st.session_state[VIEW_KEY[page]] = view
+        st.session_state[VIEW_KEY[page]] = VIEW_ALIAS.get(view, view)
     _sync_widgets_from_canonical()
 
 
@@ -1102,7 +1162,7 @@ def congestion_line_chart(piv: pd.DataFrame, height: int = 300):
         plot_bgcolor="#FFFFFF", paper_bgcolor="#FFFFFF",
         legend=dict(orientation="h", yanchor="bottom", y=1.0, x=0),
         xaxis=dict(fixedrange=True, tickangle=-45, gridcolor="#EEF0F2"),
-        yaxis=dict(fixedrange=True, title="기대 혼잡도(%)", gridcolor="#EEF0F2",
+        yaxis=dict(fixedrange=True, title="예상 혼잡도(%)", gridcolor="#EEF0F2",
                    rangemode="tozero"),
         dragmode=False)
     st.plotly_chart(fig, width="stretch", config={"displayModeBar": False,
@@ -1308,7 +1368,7 @@ def render_timeline(segs, hints: dict | None = None):
             if mins is not None:
                 meta += " · ⏱️ 약 %d분" % round(mins)
             if cong is not None:
-                meta += (' · <span style="color:%s">%s최대 기대 혼잡도 %.0f%%</span>'
+                meta += (' · <span style="color:%s">%s최대 예상 혼잡도 %.0f%%</span>'
                          % (ctone, cicon, cong))
             hint = (hints or {}).get(i)
             hint_html = ""
@@ -1403,7 +1463,7 @@ def route_summary_line(ev, o, d_):
     tail = (" (승차 %d분 + 환승·대기 %d분)"
             % (round(run + dwell), round(walk + wait))
             ) if (wait or walk) else ""
-    return "%s → %s · %s · 환승 %d회 · 예상 %d분%s · 최대 기대 혼잡도 %.0f%%" % (
+    return "%s → %s · %s · 환승 %d회 · 예상 %d분%s · 최대 예상 혼잡도 %.0f%%" % (
         o, d_, " + ".join(line_label(x) for x in lines),
         ev.get("transfer_count", 0), round(ev.get("actual_time_min") or 0), tail,
         ev.get("max_congestion") or 0)
@@ -1427,7 +1487,7 @@ def _current_scorer():
 
 
 def build_route_congestion_profile(scorer, path, time_bin=None, edge_congestion=None):
-    """경로를 승차 구간(segment)별로 나눠 기대 혼잡도 계열을 만든다.
+    """경로를 승차 구간(segment)별로 나눠 예상 혼잡도 계열을 만든다.
 
     혼잡도는 역이 아니라 **구간**의 값이다. 재차율(X→Y)은 X 와 Y 사이 열차의
     혼잡도이므로, 역에 값을 붙이려면 규칙이 필요하다.
@@ -1498,7 +1558,7 @@ def build_route_congestion_profile(scorer, path, time_bin=None, edge_congestion=
 
 
 def render_route_congestion_profile(ev, time_alt=None, key=None):
-    """추천 경로의 기대 혼잡도 흐름을 하나의 그래프로 그린다."""
+    """추천 경로의 예상 혼잡도 흐름을 하나의 그래프로 그린다."""
     import plotly.graph_objects as go
 
     try:
@@ -1528,7 +1588,7 @@ def render_route_congestion_profile(ev, time_alt=None, key=None):
                 marker=dict(size=marker),
                 customdata=[[sg["line_id"], label]] * len(sg["stations"]),
                 hovertemplate=("역: %{x}<br>호선: %{customdata[0]}호선"
-                               "<br>기대 혼잡도: %{y:.0f}%"
+                               "<br>예상 혼잡도: %{y:.0f}%"
                                "<br>시간: %{customdata[1]}<extra></extra>")))
             first = False
 
@@ -1586,7 +1646,7 @@ def render_route_congestion_profile(ev, time_alt=None, key=None):
         xaxis=dict(fixedrange=True, tickangle=-45, automargin=True,
                    tickfont=dict(size=10), gridcolor="#F3F4F6",
                    categoryorder="array", categoryarray=names),
-        yaxis=dict(fixedrange=True, title="기대 혼잡도(%)",
+        yaxis=dict(fixedrange=True, title="예상 혼잡도(%)",
                    rangemode="tozero", gridcolor="#EEF0F2"))
     st.plotly_chart(fig, width="stretch", key=key,
                     config={"displayModeBar": False, "scrollZoom": False})
@@ -1595,35 +1655,65 @@ def render_route_congestion_profile(ev, time_alt=None, key=None):
 
 def route_card(title, ev, o, d_, note=None, tone="normal",
                show_profile=False, time_alt=None, profile_key=None):
+    """경로 카드. 시간 정의는 yeoyuro_v2/ui_text.py 머리말 (D-118, UI-06 사용자 결정).
+
+    핵심 KPI: 예상 소요시간(첫 대기 제외, 추천 비용과 같은 값) · 예상 도착(첫 대기 포함 시계) · 최대 예상 혼잡도 · 환승 ·
+    혼잡도 100% 이상 노출. 첫 열차 예상 대기·대기 포함 총 소요·혼잡 반영 환산시간은 아래 보조 줄과 '계산 기준'에.
+    """
+    ts = _UT.time_summary(ev)
     with st.container(border=True):
         st.markdown("**%s**" % title)
         st.caption(route_summary_line(ev, o, d_))
         c = st.columns(5)
-        c[0].metric("예상 소요시간", "%.0f분" % ev["actual_time_min"])
-        c[1].metric("쾌적 체감시간", "%.0f분" % ev["perceived_time_min"])
-        c[2].metric("최대 기대 혼잡도", "%.0f%%" % (ev["max_congestion"] or 0))
-        c[3].metric("환승", "%d회" % ev["transfer_count"])
+        c[0].metric(_UT.TERM_TIME, "%.0f분" % ev["actual_time_min"], help=_UT.TIME_HELP)
+        if ts is not None:
+            c[1].metric(_UT.TERM_ARRIVE, ts["arrive"], help=_UT.ARRIVE_HELP)
+        else:                                            # 미리 계산한 예시 결과(v1): 시계 도착 값이 없다
+            c[1].metric(_UT.TERM_PERCEIVED, "%.0f분" % ev["perceived_time_min"], help=_UT.PERCEIVED_HELP)
+        c[2].metric(_UT.TERM_MAX, "%.0f%%" % (ev["max_congestion"] or 0))
+        c[3].metric(_UT.TERM_TRANSFER, "%d회" % ev["transfer_count"])
         if ev.get("exposure_100_min") is not None:
-            c[4].metric("100%+ 혼잡 노출", "%.0f분" % ev["exposure_100_min"],
-                        help="차내에 있는 시간 중 기대 혼잡도 100%% 이상 구간을 지나는 시간. "
-                             "과거 패턴의 중앙값 기준이며, 붐비는 날(p90) 기준으로는 %.0f분."
-                             % ev.get("exposure_100_min_p90", 0))
+            c[4].metric(_UT.TERM_EXP100, "%.0f분" % ev["exposure_100_min"],
+                        help=_UT.EXP100_HELP % ev.get("exposure_100_min_p90", 0))
         else:
             c[4].metric("혼잡 주의 구간", "%d개" % ev.get("p95_exposure_count", 0))
+        if ts is not None:
+            st.caption(_UT.time_detail_line(ts), help=_UT.TIME_HELP + " " + _UT.PERCEIVED_HELP)
 
         render_timeline(ev["segments"], car_hints(ev))
         if ev.get("td_policy"):
             st.caption("혼잡도는 각 구간에 **실제로 도착하는 시각**의 과거 패턴으로 계산했습니다 "
-                       "(출발 %s → 도착 약 %02d:%02d). 실시간 정보가 아닙니다."
-                       % (_svc().input_hhmm, (int(round(ev["arrive_min"])) // 60) % 24,
-                          int(round(ev["arrive_min"])) % 60))
+                       "(출발 %s → 예상 도착 %s). 실시간 정보가 아닙니다."
+                       % (_svc().input_hhmm, ts["arrive"] if ts else "-"))
         if ev.get("event_risk_min"):
-            st.caption("이벤트 영향으로 쾌적 체감시간 +%.1f분 가산" % ev["event_risk_min"])
+            st.caption("이벤트 영향으로 혼잡 반영 환산시간 +%.1f분 가산" % ev["event_risk_min"])
         if show_profile:
-            st.markdown("**📊 구간별 기대 혼잡도**")
+            st.markdown("**📊 구간별 예상 혼잡도**")
             render_route_congestion_profile(ev, time_alt, key=profile_key)
         if note:
             (st.success if tone == "good" else st.caption)(note)
+        if show_profile:
+            render_calc_basis(ts)
+
+
+def render_calc_basis(ts):
+    """경로 카드 '계산 기준' 펼침 (UI-06·UI-16). 숫자는 엔진 결과, 출처·기준은 저장소 문서(docs/DATA.md 등)."""
+    with st.expander("계산 기준"):
+        lines = ["- **%s**: %s" % (_UT.TERM_TIME, _UT.TIME_HELP)]
+        if ts is not None:
+            lines.append("- 이번 결과: %s %.0f분 + %s 약 %.0f분 → %s 약 %.0f분 (%s 도착)"
+                         % (_UT.TERM_TIME, ts["actual"], _UT.TERM_FIRST_WAIT, ts["first_wait"],
+                            _UT.TERM_TOTAL, ts["total"], ts["arrive"]))
+        lines += [
+            "- **%s**: 그 시각 30분 구간의 평균 배차로 계산한 기대 대기입니다. 도착 시각에는 넣고, "
+            "경로 추천(순위) 계산에서는 뺍니다." % _UT.TERM_FIRST_WAIT,
+            "- **%s**: %s" % (_UT.TERM_PERCEIVED, _UT.PERCEIVED_HELP),
+            "- **혼잡도 자료**: 1~8호선 = 서울교통공사 지하철혼잡도정보(공공데이터포털, 분기 단위 자료)의 과거 패턴, "
+            "9호선 = 2024~2026년 9호선 역별 시간별 혼잡도 자료의 중앙값. 정원 대비 승차 인원 비율이며 실시간 측정값이 아닙니다.",
+            "- **요일**: 평일·토요일·일요일 유형별 통계입니다. 공휴일은 공휴일 관측값이 아니라 요일 기준 통계를 씁니다.",
+            "- 실시간 혼잡도·실시간 지연·운행 변경은 반영하지 않습니다.",
+        ]
+        st.markdown("\n".join(lines))
 
 
 def page_route():
@@ -1828,6 +1918,7 @@ def page_route():
                         st.session_state["selected_station_key"] = cd[0]
             except Exception:
                 pass
+            render_map_legend()
 
     # ---------- 결과 ----------
     st.divider()
@@ -1864,7 +1955,8 @@ def page_route():
     _render_route_result(result, bool(st.session_state.get("route_fallback")), o, d_)
     if ext_on():                                         # 기존 결과 아래에 따로 (A3)
         st.divider()
-        render_extension(_ext_current(), searched=st.session_state.get("ext_query") is not None)
+        render_extension(_ext_current(), searched=st.session_state.get("ext_query") is not None,
+                         base_ev=result.get("recommended") if result.get("ok") else None)
 
 
 SHIFT_REASON_KO = {
@@ -1884,7 +1976,7 @@ def render_time_shift_advice(ts):
     """v2.2 Time Shift 결과 안내. 경로 대안이 없을 때 쓴다."""
     if ts["type"] == "calm":
         st.success("현재 경로는 이미 혼잡 노출이 적은 이동입니다 "
-                   "(100%%+ 구간 %.0f분, 최대 기대 혼잡도 %.0f%%). 경로나 시간을 바꿀 필요가 크지 않습니다."
+                   "(100%% 이상 구간 %.0f분, 최대 예상 혼잡도 %.0f%%). 경로나 시간을 바꿀 필요가 크지 않습니다."
                    % (ts["base_exposure_100_min"], ts["base_max_congestion"]))
         return
     if ts["type"] == "not_time_shiftable":
@@ -1898,9 +1990,9 @@ def render_time_shift_advice(ts):
     st.warning("최단 경로 외에 **유의미한 쾌적 대안 경로가 없습니다.** 대신 출발 시간을 조정해 보세요.")
     parts = []
     if b["exposure_100_drop_min"] >= 0.5:
-        parts.append("100%%+ 혼잡 구간 **%.0f분 → %.0f분**"
+        parts.append("혼잡도 100%% 이상 구간 **%.0f분 → %.0f분**"
                      % (ts["base_exposure_100_min"], b["exposure_100_min"]))
-    parts.append("최대 기대 혼잡도 **%.0f%% → %.0f%%**" % (ts["base_max_congestion"], b["max_congestion"]))
+    parts.append("최대 예상 혼잡도 **%.0f%% → %.0f%%**" % (ts["base_max_congestion"], b["max_congestion"]))
     dt = b["actual_delta_min"]
     dt_txt = "소요시간 변화 거의 없음" if abs(dt) < 0.5 else "소요시간 %+.0f분" % dt
     st.info("**%s(%s 출발)** 하면 같은 경로에서 %s · %s."
@@ -1909,7 +2001,7 @@ def render_time_shift_advice(ts):
         st.caption("다른 출발 시각 후보")
         st.dataframe(pd.DataFrame([{
             "출발": x["depart"], "조정": _shift_label(x["shift_min"]),
-            "100%+ 노출(분)": x["exposure_100_min"], "최대 기대 혼잡도(%)": x["max_congestion"],
+            "100% 이상 노출(분)": x["exposure_100_min"], "최대 예상 혼잡도(%)": x["max_congestion"],
             "소요시간 변화(분)": x["actual_delta_min"],
             "경로": "동일" if x["same_route"] else "유사 경로"} for x in top]),
             hide_index=True, width="stretch")
@@ -1949,7 +2041,7 @@ CF_TYPE_LABEL = {"structural": STRUCTURAL_LABEL}     # 화면 표시명만 바�
 CF_TONE = {"calm": "success", "route_shiftable": "info", "time_shiftable": "info",
            "dual": "info", "structural": "warning", "invalid": "warning"}
 CF_ADVICE = {
-    "calm": "지금 출발해도 기대 혼잡도 100% 이상 구간이 거의 없습니다. 경로나 시간을 바꿀 필요가 크지 않습니다.",
+    "calm": "지금 출발해도 예상 혼잡도 100% 이상 구간이 거의 없습니다. 경로나 시간을 바꿀 필요가 크지 않습니다.",
     "route_shiftable": "**다른 경로**로 가면 혼잡 노출이 의미 있게 줄어듭니다. 출발 시각을 바꾸는 것보다 효과적입니다.",
     "time_shiftable": "같은 경로라도 **출발 시각을 조금 옮기면** 혼잡 노출이 의미 있게 줄어듭니다.",
     "dual": "경로를 바꾸거나 시각을 옮기거나, **둘 중 어느 쪽으로도** 혼잡 노출을 줄일 수 있습니다.",
@@ -1990,11 +2082,11 @@ def _cf_cell(col, title, opt, base, highlight=False):
             st.markdown("**%s 출발**" % opt["depart"])
         same = opt["kind"] == "now"
         d = lambda k: None if same else opt[k] - base[k]
-        st.metric("100%+ 혼잡 노출", "%.0f분" % opt["exp100"],
+        st.metric("혼잡도 100% 이상 노출", "%.0f분" % opt["exp100"],
                   None if same else "%+.0f분" % d("exp100"), delta_color="inverse")
-        st.metric("예상 소요시간", "%.0f분" % opt["actual"],
-                  None if same else "%+.0f분" % d("actual"), delta_color="inverse")
-        st.metric("최대 기대 혼잡도", "%.0f%%" % opt["max_cong"],
+        st.metric(_UT.TERM_TIME, "%.0f분" % opt["actual"],
+                  None if same else "%+.0f분" % d("actual"), delta_color="inverse", help=_UT.TIME_HELP)
+        st.metric("최대 예상 혼잡도", "%.0f%%" % opt["max_cong"],
                   None if same else "%+.0f%%p" % d("max_cong"), delta_color="inverse")
         st.caption("환승 %d회 · %s" % (opt["transfers"], _path_lines(opt["path"])))
         if not opt["ok"] and opt["reason"]:
@@ -2025,7 +2117,7 @@ def render_counterfactual(o, d_):
     _cf_cell(cols[2], "시간 조정 (±60분)", c["time"], base)
     _cf_cell(cols[3], "경로 + 시간 함께 (참고)", c["joint"], base)
     st.caption(
-        "판정 기준 (v2.3 사전 등록 `%s`): 100%%+ 혼잡 노출이 **5분 이상 또는 절반 이상** 줄어야 '효과 있음'. "
+        "판정 기준 (v2.3 사전 등록 `%s`): 혼잡도 100%% 이상 노출이 **5분 이상 또는 절반 이상** 줄어야 '효과 있음'. "
         "경로 변경은 소요 +15분·체감 +5분·환승 +1회 이내, 시간 조정은 같은(또는 거의 같은) 경로로 ±60분 안·소요 +5분 이내. "
         "'경로 + 시간 함께'는 주 판정에 쓰지 않는 참고 선택지입니다. 기준은 위 추천 경로가 아니라 같은 시각의 최속 경로입니다."
         % c["threshold_set_id"])
@@ -2042,9 +2134,9 @@ def render_time_cta(c):
     b, t = c["now"], c["time"]
     drop = (b["exp100"] or 0) - (t["exp100"] or 0)
     if drop >= 0.5:
-        effect = "100%%+ 혼잡 노출이 %.0f분 줄어듭니다 (%.0f분 → %.0f분)" % (drop, b["exp100"], t["exp100"])
+        effect = "혼잡도 100%% 이상 노출이 %.0f분 줄어듭니다 (%.0f분 → %.0f분)" % (drop, b["exp100"], t["exp100"])
     else:
-        effect = "최대 기대 혼잡도가 %.0f%% → %.0f%% 로 낮아집니다" % (b["max_cong"], t["max_cong"])
+        effect = "최대 예상 혼잡도가 %.0f%% → %.0f%% 로 낮아집니다" % (b["max_cong"], t["max_cong"])
     with st.container(border=True):
         st.markdown("⏰ **%s(%s) 출발하면** %s." % (_shift_label(t["shift_min"]), t["depart"], effect))
         handoff = {"sig": st.session_state.get("route_query"), "path": list(b["path"]),
@@ -2084,7 +2176,7 @@ def _render_route_result(result, fallback, o, d_):
     if alt:
         st.subheader("최단경로 대비 쾌적 대안")
         route_card("대안 경로", alt, o, d_,
-                   "예상 소요시간은 %.1f분 늘어나지만, 최대 기대 혼잡도는 %.1f%%p 낮습니다."
+                   "예상 소요시간은 %.1f분 늘어나지만, 최대 예상 혼잡도는 %.1f%%p 낮습니다."
                    % (alt["time_loss_vs_fastest"], alt["comfort_gain_vs_fastest"]), "good",
                    show_profile=True, profile_key="profile_alternative")
     else:
@@ -2100,7 +2192,7 @@ def _render_route_result(result, fallback, o, d_):
                        "대신, 같은 경로에서 더 여유로운 출발 시간을 추천합니다.")
             ta = result.get("time_alternative")
             if ta:
-                st.info("대신 **%s 출발**을 권장합니다. 같은 경로의 최대 기대 혼잡도가 "
+                st.info("대신 **%s 출발**을 권장합니다. 같은 경로의 최대 예상 혼잡도가 "
                         "**%.0f%% → %.0f%%** 로 낮아집니다."
                         % (ta["best_time_bin"][:5], ta["current_max_congestion"],
                            ta["best_max_congestion"]))
@@ -2109,19 +2201,23 @@ def _render_route_result(result, fallback, o, d_):
         rows = []
         for c in result["candidates"]:
             _run, _dwell, _walk, _wait = time_breakdown(c)
+            _ts = _UT.time_summary(c)
             rows.append({"예상 소요시간": c["actual_time_min"],
+                         "예상 도착": _ts["arrive"] if _ts else None,
                          "승차": round(_run, 1),
                          "중간역 정차": round(_dwell, 1),
                          "환승 도보": round(_walk, 1),
                          "환승 대기": c.get("transfer_wait_min"),
-                         "쾌적 체감시간": c["perceived_time_min"],
-                         "평균 기대 혼잡도": c["avg_congestion"],
-                         "최대 기대 혼잡도": c["max_congestion"],
+                         "혼잡 반영 환산시간": c["perceived_time_min"],
+                         "평균 예상 혼잡도": c["avg_congestion"],
+                         "최대 예상 혼잡도": c["max_congestion"],
                          "환승": c["transfer_count"],
-                         "100%+ 노출(분)": c.get("exposure_100_min"),
+                         "100% 이상 노출(분)": c.get("exposure_100_min"),
                          "경로": " → ".join(
                              s["to"] for s in c["segments"] if s["kind"] == "ride")})
         st.dataframe(round1(pd.DataFrame(rows)), width="stretch", hide_index=True)
+        st.caption("예상 소요시간은 첫 열차 대기를 뺀 값(환승 도보·대기 포함)이고, 예상 도착에는 첫 열차 예상 대기가 "
+                   "들어 있습니다. 혼잡 반영 환산시간은 경로 비교용 지표입니다.")
 
 
 
@@ -2237,7 +2333,7 @@ def page_time_shift():
             except Exception as e:  # noqa: BLE001
                 st.warning("계산 중 문제가 발생했습니다: %s" % e)
                 return
-        _render_time_shift_result(ts, curve, "%s → %s · %s · 기준 출발 %s" % (o, d_, _path_lines(path), hhmm))
+        _render_time_shift_result(ts, curve, "%s → %s · %s · 기준 출발 %s" % (o, d_, _path_lines(path), hhmm), ev)
         return
 
     if ho and ho.get("sig") is not None and ho["sig"] != sig:
@@ -2286,27 +2382,40 @@ def page_time_shift():
         except Exception as e:  # noqa: BLE001
             st.warning("계산 중 문제가 발생했습니다: %s" % e)
             return
-    _render_time_shift_result(ts, curve, route_summary_line(res["fastest"], o, d_) + " · 기준 출발 " + hhmm)
+    _render_time_shift_result(ts, curve, route_summary_line(res["fastest"], o, d_) + " · 기준 출발 " + hhmm, tde)
 
 
-def _render_time_shift_result(ts, curve, summary: str):
-    """시간 비교 결과 (KPI 4 + 곡선 + 추천 시각 표 + 판정 기준). 자동/직접 두 경로가 함께 쓴다."""
+def _arrive_of(evaluator, path, depart_min):
+    """같은 평가기로 같은 경로·출발 시각을 다시 평가해 예상 도착만 읽는다 (D-118 표시용, 판정에는 쓰지 않음)."""
+    if evaluator is None:
+        return None
+    try:
+        r = evaluator.evaluate(list(path), depart_min)
+    except Exception:                                    # noqa: BLE001 — 표시용 보조 값
+        return None
+    return _UT.clock_label(r.arrive_min, depart_min)
+
+
+def _render_time_shift_result(ts, curve, summary: str, evaluator=None):
+    """시간 비교 결과 (KPI 5 + 곡선 + 추천 시각 표 + 판정 기준). 자동/직접 두 경로가 함께 쓴다."""
     import plotly.graph_objects as go
     base = ts["base"]
     st.caption(summary)
-    m = st.columns(4)
-    m[0].metric("예상 소요시간", "%.0f분" % base.actual_time_min)
-    m[1].metric("100%+ 혼잡 노출", "%.0f분" % base.exposure[100])
-    m[2].metric("최대 기대 혼잡도", "%.0f%%" % base.max_congestion)
+    m = st.columns(5)
+    m[0].metric(_UT.TERM_TIME, "%.0f분" % base.actual_time_min, help=_UT.TIME_HELP)
+    m[1].metric(_UT.TERM_ARRIVE, _UT.clock_label(base.arrive_min, base.depart_min),
+                help=_UT.ARRIVE_HELP)
+    m[2].metric(_UT.TERM_EXP100, "%.0f분" % base.exposure[100])
+    m[3].metric(_UT.TERM_MAX, "%.0f%%" % base.max_congestion)
     verdict = {"time_shiftable": "시간 조정 효과 있음", "not_time_shiftable": "시간 조정 효과 작음",
                "calm": "이미 여유로운 이동"}[ts["type"]]
-    m[3].metric("판정", verdict)
+    m[4].metric("판정", verdict)
     st.caption(RESULT_NOTE, help=DISCLAIMER)
 
     fig = go.Figure()
-    fig.add_bar(x=curve["depart"], y=curve["exposure_100_min"], name="100%+ 혼잡 노출(분)",
+    fig.add_bar(x=curve["depart"], y=curve["exposure_100_min"], name="혼잡도 100% 이상 노출(분)",
                 marker_color=["#1F4E79" if s == 0 else "#9DB4CC" for s in curve["shift_min"]])
-    fig.add_scatter(x=curve["depart"], y=curve["max_congestion"], name="최대 기대 혼잡도(%)",
+    fig.add_scatter(x=curve["depart"], y=curve["max_congestion"], name="최대 예상 혼잡도(%)",
                     yaxis="y2", mode="lines+markers", line=dict(color="#D9534F"))
     fig.add_scatter(x=curve["depart"], y=curve["actual_time_min"], name="예상 소요시간(분)",
                     mode="lines", line=dict(color="#6B7280", dash="dot"))
@@ -2323,23 +2432,25 @@ def _render_time_shift_result(ts, curve, summary: str):
         st.subheader("추천 출발 시각")
         st.dataframe(pd.DataFrame([{
             "순위": i + 1, "출발": x.depart, "조정": _shift_label(x.shift_min),
-            "100%+ 노출(분)": x.exposure_100_min,
+            "예상 도착": _arrive_of(evaluator, x.path, x.depart_min),
+            "100% 이상 노출(분)": x.exposure_100_min,
             "노출 감소(분)": x.exposure_100_drop_min,
-            "최대 기대 혼잡도(%)": x.max_congestion,
+            "최대 예상 혼잡도(%)": x.max_congestion,
             "소요시간 변화(분)": x.actual_delta_min} for i, x in enumerate(ts["top"])]),
             hide_index=True, width="stretch")
         st.caption("순위는 점수가 아니라 규칙입니다: ① 출발을 덜 옮기는 쪽 ② 노출 감소가 큰 쪽 "
-                   "③ 같은 폭이면 늦게 출발하는 쪽.")
+                   "③ 같은 폭이면 늦게 출발하는 쪽. 탐색 범위는 기준 출발 ±30·60분입니다. "
+                   "예상 도착에는 첫 열차 예상 대기가 들어 있고, 소요시간 변화는 첫 대기를 뺀 값의 차이입니다.")
     elif ts["type"] == "not_time_shiftable":
-        st.warning("±30·60분 어느 쪽으로 옮겨도 판정 기준(100%%+ 노출 5분 이상 또는 절반 이상 감소, "
+        st.warning("±30·60분 어느 쪽으로 옮겨도 판정 기준(100%% 이상 노출 5분 이상 또는 절반 이상 감소, "
                    "소요시간 증가 5분 이하)을 만족하지 않습니다. 주된 이유: %s."
                    % SHIFT_REASON_KO.get(ts["binding_constraint"], ts["binding_constraint"]))
     with st.expander("판정 기준"):
         st.markdown(
             "- 후보: 기준 출발 ±30·60분, 같은 경로를 **각 구간 도착 시각** 기준으로 다시 계산\n"
-            "- 성공: 100%+ 노출이 5분 이상 **또는** 절반 이상 줄고, 소요시간 증가 5분 이하 "
+            "- 성공: 100% 이상 노출이 5분 이상 **또는** 절반 이상 줄고, 소요시간 증가 5분 이하 "
             "(v2.3 사전 등록 기준 T1)\n"
-            "- 기준 이동의 100%+ 노출이 3분 미만이고 최대 기대 혼잡도가 100% 미만이면 '이미 여유로운 이동'\n"
+            "- 기준 이동의 100% 이상 노출이 3분 미만이고 최대 예상 혼잡도가 100% 미만이면 '이미 여유로운 이동'\n"
             "- 그래프는 15분 간격 참고값이며, 판정에는 30분 간격 후보만 씁니다.\n"
             "- 실시간 정보가 아니라 과거 혼잡 패턴의 중앙값입니다.")
 
@@ -2348,24 +2459,25 @@ def _render_time_shift_result(ts, curve, summary: str):
 # 페이지. 혼잡 분산 지도 (v2.4 Mobility Atlas)
 # --------------------------------------------------------------------------
 ATLAS_DIMS = {
-    "congestion_exposure": ("통과 1회당 100%+ 노출(분)", "bad",
-                            "표본 이동이 이 구간을 지날 때 기대 혼잡도 100% 이상인 시간의 평균"),
-    "exposed_traversal_share": ("100%+ 를 겪은 통과 비율", "bad",
+    "congestion_exposure": ("구간 1회 통과당 혼잡도 100% 이상 노출시간(분)", "bad",
+                            "표본 이동이 이 구간을 지날 때 예상 혼잡도 100% 이상인 시간의 평균"),
+    "exposed_traversal_share": ("혼잡도 100% 이상을 겪은 통과 비율", "bad",
                                 "이 구간을 지난 표본 이동 중, 이 구간에서 100% 이상을 겪은 비율"),
-    "structural_share": ("회피 어려움 비율", "bad",
-                         "이 구간에서 100%+ 를 겪은 이동 중, 정해진 경로·시간 대안 범위에서 개선안이 발견되지 않은 "
+    "structural_share": ("혼잡 회피 어려움 비율", "bad",
+                         "이 구간에서 100% 이상을 겪은 이동 중, 정해진 경로·시간 대안 범위에서 개선안이 발견되지 않은 "
                          "이동의 비율"),
     "alternative_opportunity": ("경로 변경으로 피할 수 있는 비율", "good",
-                                "이 구간에서 100%+ 를 겪은 이동 중, 기준을 만족하는 우회 경로가 있는 비율"),
-    "temporal_shift_benefit": ("시간 조정으로 피할 수 있는 비율", "good",
-                               "이 구간에서 100%+ 를 겪은 이동 중, ±60분 출발 조정으로 피할 수 있는 비율"),
-    "demand_weighted_exposure": ("수요 proxy 가중 노출(분)", "bad",
-                                 "통과 1회당 노출을 승하차 기반 수요 proxy 로 가중한 값 (실제 이동량 아님)"),
+                                "이 구간에서 100% 이상을 겪은 이동 중, 기준을 만족하는 우회 경로가 있는 비율"),
+    "temporal_shift_benefit": ("시간 변경으로 피할 수 있는 비율", "good",
+                               "이 구간에서 100% 이상을 겪은 이동 중, ±60분 출발 조정으로 피할 수 있는 비율"),
+    "demand_weighted_exposure": ("승하차 수요 추정 가중 노출시간(분)", "bad",
+                                 "구간 1회 통과당 노출을 승하차 기반 수요 추정 가중치로 가중한 값 (실제 출발-도착 이동량 아님)"),
 }
 ATLAS_BAD = ["#FDE7D7", "#F9B98F", "#F0844F", "#D9481F", "#9E2A0E"]
 ATLAS_GOOD = ["#E3F0E6", "#B5D9BE", "#7CBC8E", "#3F9A5E", "#1B6B3A"]
-TYPE_KO_APP = {"calm": "여유 (Calm)", "time_shiftable": "시간 조정으로 해결", "dual": "경로·시간 모두 가능",
-               "route_shiftable": "경로 변경으로만 해결", "structural": STRUCTURAL_LABEL}
+TYPE_KO_APP = {"calm": "여유로운 이동", "time_shiftable": "시간 변경만 가능", "dual": "시간·경로 모두 가능",
+               "route_shiftable": "경로 변경만 가능", "structural": STRUCTURAL_LABEL}
+ATLAS_WEIGHT_KO = {"count": "출발·도착 표본 기준", "proxy": "승하차 수요 추정 가중치"}
 
 
 def page_atlas():
@@ -2387,23 +2499,33 @@ def page_atlas():
     dim = c2.selectbox("지표", list(ATLAS_DIMS), key="atlas_dim",
                        format_func=lambda k: ATLAS_DIMS[k][0])
     weight = c3.radio("유형 비율 기준", ["count", "proxy"], horizontal=True, key="atlas_w",
-                      format_func=lambda x: {"count": "역 쌍 수", "proxy": "수요 proxy"}[x])
+                      format_func=lambda x: ATLAS_WEIGHT_KO[x],
+                      help="출발·도착 표본 기준 = 표본 이동 하나를 1로 셉니다. 승하차 수요 추정 가중치 = 역별 승하차로 만든 "
+                           "추정 가중치를 곱합니다 (실제 출발-도착 통행량이 아님).")
 
     # ---- 유형 분포
     times = {"am": ("07:30", "08:00", "08:30"), "pm": ("17:30", "18:00", "18:30")}
     sub = odm if grp == "all" else odm[odm.base_time.isin(times[grp])]
     w = sub.demand_proxy_w if weight == "proxy" else pd.Series(1.0, index=sub.index)
-    tot_hot = w[sub.final_shiftability_type != "calm"].sum()
-    m = st.columns(5)
-    for i, k in enumerate(["calm", "time_shiftable", "dual", "route_shiftable", "structural"]):
-        if k == "calm":
-            m[i].metric(TYPE_KO_APP[k], "%.1f%%" % (100 * w[sub.final_shiftability_type == k].sum() / w.sum()),
-                        help="전체 이동 대비. 기준 경로가 100% 이상 구간을 지나지 않음")
-        else:
-            m[i].metric(TYPE_KO_APP[k], "%.1f%%" % (100 * w[sub.final_shiftability_type == k].sum()
-                                                    / max(tot_hot, 1e-9)),
-                        help=("%s. 혼잡 이동(여유 제외) 대비" % STRUCTURAL_HELP) if k == "structural"
-                        else "혼잡 이동(여유 제외) 대비")
+    # D-118 (UI-12): 분모가 다른 두 묶음을 나눠 보인다. 값 계산(분자·분모·가중)은 이전과 같다.
+    hot = sub.final_shiftability_type != "calm"
+    tot_hot = w[hot].sum()
+    n_all, n_hot = len(sub), int(hot.sum())
+    wtxt = " · 비율은 승하차 수요 추정 가중치 기준 (표본 수는 가중 전)" if weight == "proxy" else ""
+    st.markdown("**① 전체 선택 표본 기준** · 표본 이동 %s건%s" % (format(n_all, ","), wtxt))
+    ga = st.columns(5)
+    ga[0].metric(TYPE_KO_APP["calm"], "%.1f%%" % (100 * w[~hot].sum() / w.sum()),
+                 help="전체 선택 표본 대비. 기준 경로가 예상 혼잡도 100% 이상 구간을 지나지 않는 이동")
+    ga[1].metric("혼잡 이동", "%.1f%%" % (100 * w[hot].sum() / w.sum()),
+                 help="전체 선택 표본 대비. 기준 경로가 예상 혼잡도 100% 이상 구간을 지나는 이동")
+    st.markdown("**② 혼잡 이동 중 대응 유형** · 혼잡 이동 %s건 기준" % format(n_hot, ","))
+    gb = st.columns(5)
+    for i, k in enumerate(["time_shiftable", "dual", "route_shiftable", "structural"]):
+        gb[i].metric(TYPE_KO_APP[k], "%.1f%%" % (100 * w[sub.final_shiftability_type == k].sum()
+                                                 / max(tot_hot, 1e-9)),
+                     help=("%s. 혼잡 이동 대비" % STRUCTURAL_HELP) if k == "structural" else "혼잡 이동 대비")
+    st.caption("위 여유·혼잡 비율은 전체 선택 표본을 기준으로 합니다. 아래 네 가지 대응 유형은 그중 혼잡 이동만을 기준으로 "
+               "계산합니다. 반올림 때문에 합이 100.0%와 조금 다를 수 있습니다.")
     st.caption("유형 판정 기준은 분석 전에 고정했습니다 (docs/v2/preregistration_v23.md, T1). "
                "'경로 변경'은 한 사람이 옮길 때 기준이며, 많은 사람이 함께 옮기는 효과는 반영하지 않습니다.")
 
@@ -2439,7 +2561,7 @@ def page_atlas():
             ys += py + [None]
             hx.append(sum(px) / len(px))
             hy.append(sum(py) / len(py))
-            ht.append("<b>%s</b><br>%s: %s<br>통과 %d · 이 구간 100%%+ %d"
+            ht.append("<b>%s</b><br>%s: %s<br>통과 %d · 이 구간 100%% 이상 %d"
                       % (r.section, label, fmt(r.value), r.n_traversals, r.n_hot_traversals))
         col = palette[min(i, len(palette) - 1)]
         fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", hoverinfo="skip", showlegend=True,
@@ -2451,23 +2573,31 @@ def page_atlas():
     fig.update_layout(height=760, showlegend=True,
                       legend=dict(orientation="h", y=1.02, x=0, title=dict(text=label + "  ")))
     st.plotly_chart(fig, width="stretch", config=MAP_ZOOM_CONFIG, key="atlas_map")
-    st.caption("%s. 양방향 중 %s 쪽 값을 칠했습니다. 비율 지표는 그 구간에서 100%%+ 를 겪은 표본이 5건 이상인 구간만 "
+    st.caption("%s. 양방향 중 %s 쪽 값을 칠했습니다. 비율 지표는 그 구간에서 100%% 이상을 겪은 표본이 5건 이상인 구간만 "
                "표시합니다." % (desc, "더 나쁜" if tone == "bad" else "더 낮은"))
+    st.caption("색은 선택한 지표 '%s'의 크기입니다 (%s). 색 자체가 혼잡도 퍼센트를 뜻하지는 않습니다."
+               % (label, "붉을수록 이 지표가 높은 구간" if tone == "bad" else "진한 초록일수록 이 비율이 높은 구간"))
 
     # ---- 표
-    st.subheader("상위 구간")
+    st.subheader("선택한 지표가 %s 구간 (10개)" % ("높은" if tone == "bad" else "낮은"))
     top = a.sort_values("value", ascending=(tone == "good")).head(10)
     st.dataframe(pd.DataFrame({
         "구간": top.section, label: [fmt(v) for v in top.value],
-        "통과(표본)": top.n_traversals, "이 구간 100%+ 통과": top.n_hot_traversals}),
+        "통과(표본)": top.n_traversals, "이 구간 100% 이상 통과": top.n_hot_traversals}),
         hide_index=True, width="stretch")
-    with st.expander("이 화면을 읽는 법"):
+    with st.expander("지도와 지표 해석 방법"):
         st.markdown(
+            "- **표본**: 역 쌍 620개(무작위 600 + 지정 20) × 평일 출발 6개 = 3,720건. 지금 선택한 시간대 표본은 "
+            "%s건입니다.\n"
+            "- 전체 이용객의 실제 통행량을 직접 나타내는 자료가 아닙니다.\n"
+            "- 경로·시간 변경은 **한 사람이 옮길 때** 기준입니다. 많은 사람이 함께 옮겨 혼잡도 자체가 바뀌는 효과는 "
+            "반영하지 않습니다.\n" % format(n_all, ",") +
             "- **종합 점수는 없습니다.** 피로도 정답 데이터가 없어 지표를 하나로 합치면 가중치를 정당화할 수 "
             "없기 때문에, 지표를 따로 보여줍니다.\n"
             "- 회피 어려움 비율(%s)은 시간 조정 창(±60분) 선택에 민감합니다. ±30분이면 커지고 ±90분이면 거의 사라집니다. "
             "숫자의 크기보다 **어느 구간에 몰려 있는가**를 보세요.\n"
-            "- 수요 proxy 는 역별 승하차로 만든 추정이며 실제 출발-도착 이동량이 아닙니다." % STRUCTURAL_HELP)
+            "- 승하차 수요 추정 가중치는 역별 승하차로 만든 대리 가중치이며 실제 출발-도착 통행 수요가 아닙니다."
+            % STRUCTURAL_HELP)
 
 
 # --------------------------------------------------------------------------
@@ -2477,20 +2607,22 @@ EVENT_SCENARIOS = {"FW_2025": "서울세계불꽃축제 2025 (9/27 토, 17~19시
                    "NYB_2025": "제야의 종 2025 (12/31 수, 21~23시 출발)",
                    "HW_2025": "핼러윈 2025 (10/31 금, 19~21시 출발)",
                    "CB_2025": "여의도 벚꽃 2025 (4/11 금, 12·15·18시 출발)"}
-TYPE_SHORT = {"calm": "여유", "time_shiftable": "시간 조정", "dual": "경로·시간",
-              "route_shiftable": "경로 변경", "structural": STRUCTURAL_LABEL}
+TYPE_SHORT = {"calm": "여유로운 이동", "time_shiftable": "시간 변경만", "dual": "시간·경로 모두",
+              "route_shiftable": "경로 변경만", "structural": STRUCTURAL_LABEL}
+EVENT_SIM_NOTE = ("이 결과는 실제 행사 당일의 차내 혼잡도 관측값이 아닙니다. 과거 행사의 승하차 기록을 바탕으로 "
+                  "혼잡 증가를 가정한 시뮬레이션입니다.")
 
 
 def page_event_scenario():
     import plotly.graph_objects as go
-    st.caption("**What-if 분석** · 평소에는 경로나 시간 조정으로 피할 수 있던 이동이, 대형 이벤트 날에는 "
+    st.caption("**가정 기반 시뮬레이션** · 평소에는 경로나 시간 조정으로 피할 수 있던 이동이, 대형 이벤트 날에는 "
                "어떻게 바뀌는지 봅니다.")
-    st.warning("이벤트 날의 차내 혼잡은 관측 자료가 없습니다. 실제 이벤트 당일 차내 혼잡 관측치가 아니라, "
-               "이벤트 당일 승하차 급증(실측)을 혼잡 배수로 바꾸는 가정(λ=0.3)으로 만든 **가정된 시나리오**입니다.")
+    st.warning(EVENT_SIM_NOTE)
     l1, l2 = st.columns([4, 1.3])
-    l1.caption("가정의 근거: **과거 데이터** 탭의 이벤트 날 승하차 급증(전후 비교·DiD 순효과)입니다.")
+    l1.caption("가정: 이벤트 당일 승하차 급증(실측)을 혼잡 배수로 바꾸는 계수 λ=0.3 (관측으로 보정한 값 아님, 아래 "
+               "'가정과 한계'). 근거는 **실제 승하차 데이터** 탭의 승하차 급증(전후 비교·DiD 순효과)입니다.")
     l2.button("근거 데이터 보기 →", key="evs_to_past", width="stretch",
-              on_click=_go, args=("이벤트 분석", "과거 데이터"))
+              on_click=_go, args=("이벤트 분석", "실제 승하차 데이터"))
     df = load_mart("event_scenario_mart", "data/marts/v2")
     if df is None:
         st.warning("event_scenario_mart 가 없습니다. `scripts/v2/25_event_stress_test.py` 를 먼저 실행하세요.")
@@ -2499,13 +2631,26 @@ def page_event_scenario():
                        key="evs_event")
     g = df[df.event_id == eid]
     t = g[g.treated]
+    # D-118 (UI-14): 단위는 '표본 이동' (실제 이용객 수·관측 사건 수 아님). 값 계산은 이전과 같다.
+    n_chg = int((t.baseline_type != t.event_shiftability_type).sum())
+    n_st_ev = int((t.event_shiftability_type == "structural").sum())
+    n_st_base = int((t.baseline_type == "structural").sum())
     c = st.columns(4)
-    c[0].metric("표본 이동", "%d" % len(g), help="무작위 이동 150쌍 + 이벤트 방문 이동 약 100쌍 × 출발 3개")
-    c[1].metric("이벤트 구간을 지나는 이동", "%d" % len(t))
-    c[2].metric("그중 유형이 바뀐 이동", "%.0f%%" % (100 * (t.baseline_type != t.event_shiftability_type).mean())
-                if len(t) else "-")
-    c[3].metric("이벤트 날 %s" % STRUCTURAL_LABEL, "%d건" % int((t.event_shiftability_type == "structural").sum()),
-                help="%s. 평시 %d건" % (STRUCTURAL_HELP, int((t.baseline_type == "structural").sum())))
+    c[0].metric("전체 분석 표본", "%d" % len(g), help="표본 이동 수 (실제 이용객 수 아님). "
+                "무작위 이동 150쌍 + 이벤트 방문 이동 약 100쌍 × 출발 3개")
+    c[1].metric("이벤트 영향 구간 통과 표본", "%d" % len(t), help="전체 분석 표본 중 이벤트 배수가 적용된 구간을 지나는 표본")
+    c[2].metric("통과 표본 중 대응 유형이 바뀐 비율", "%.0f%%" % (100 * n_chg / len(t)) if len(t) else "-",
+                help="분모 = 이벤트 영향 구간 통과 표본")
+    c[3].metric("시뮬레이션에서 %s" % STRUCTURAL_LABEL, "%d" % n_st_ev,
+                help="이벤트 영향 구간 통과 표본 중 (평시 %d). %s" % (n_st_base, STRUCTURAL_HELP))
+    if len(t):
+        comp = t.baseline_type.value_counts()
+        comp_txt = " · ".join("%s %d" % (TYPE_SHORT[k], int(comp[k])) for k in
+                              ["calm", "time_shiftable", "dual", "route_shiftable", "structural"] if k in comp)
+        st.info("**핵심 결과** · 전체 분석 표본 %d개 중 %d개가 이벤트 영향 구간을 지나고, 그중 %d개(%.0f%%)의 대응 유형이 "
+                "바뀌었습니다. 시뮬레이션에서 %s으로 분류된 표본은 %d개입니다 (평시 %d개). "
+                "영향 구간 통과 표본의 평시 유형: %s."
+                % (len(g), len(t), n_chg, 100 * n_chg / len(t), STRUCTURAL_LABEL, n_st_ev, n_st_base, comp_txt))
 
     if len(t):
         order = ["calm", "time_shiftable", "dual", "route_shiftable", "structural"]
@@ -2520,9 +2665,10 @@ def page_event_scenario():
                           yaxis=dict(title="평시 유형", autorange="reversed"))
         st.subheader("유형 전이 (이벤트 구간을 지나는 이동)")
         st.plotly_chart(fig, width="stretch", config={"displayModeBar": False}, key="evs_heat")
-        st.caption("대각선 밖의 칸이 이벤트 때문에 대응 방법이 바뀐 이동입니다. "
-                   "예: 평시 '시간 조정' → 이벤트 '회피 어려움' = 평소엔 조금 일찍 나서면 됐지만 이벤트 날엔 "
-                   "탐색한 대안 범위에서 개선안을 찾지 못함.")
+        st.caption("대각선 밖의 칸이 이벤트 때문에 대응 방법이 바뀐 표본입니다. "
+                   "예: 평시 '시간 변경만' → 이벤트 '%s' = 평소엔 조금 일찍 나서면 됐지만 이벤트 날엔 "
+                   "탐색한 대안 범위에서 개선안을 찾지 못함. 모두 0인 행은 그 평시 유형의 표본이 영향 구간에 없다는 뜻입니다 "
+                   "(위 '평시 유형' 참고)." % STRUCTURAL_LABEL)
         changed = t[t.baseline_type != t.event_shiftability_type]
         if len(changed):
             st.subheader("대응 방법이 바뀐 이동 예시")
@@ -2530,7 +2676,7 @@ def page_event_scenario():
             st.dataframe(pd.DataFrame({
                 "출발": ex.origin, "도착": ex.destination, "출발 시각": ex.base_time,
                 "평시": ex.baseline_type.map(TYPE_SHORT), "이벤트": ex.event_shiftability_type.map(TYPE_SHORT),
-                "최대 기대 혼잡도 평시→이벤트": ["%.0f%% → %.0f%%" % (a, b) for a, b in
+                "최대 예상 혼잡도 평시→시뮬레이션": ["%.0f%% → %.0f%%" % (a, b) for a, b in
                                          zip(ex.baseline_max_congestion, ex.event_max_congestion_l03)]}),
                 hide_index=True, width="stretch")
     with st.expander("가정과 한계"):
@@ -2590,7 +2736,7 @@ def show_station_info(station_key: str):
 
 
 def page_congestion():
-    st.caption("역·노선별로 시간대에 따라 기대 혼잡도가 어떻게 변하는지 봅니다.")
+    st.caption("역·노선별로 시간대에 따라 예상 혼잡도가 어떻게 변하는지 봅니다.")
     tab_st, tab_line = st.tabs(["역별 혼잡도", "노선별 혼잡도"])
     with tab_st:
         page_congestion_station()
@@ -2648,7 +2794,7 @@ def page_congestion_station():
                     & (lookup["day_type"] == day_type)
                     & (lookup["line_id"].astype(str) == line)]
         if not lk.empty:
-            st.subheader("%s 시간대별 기대 혼잡도" % line_label(line))
+            st.subheader("%s 시간대별 예상 혼잡도" % line_label(line))
             piv = lk.pivot_table(index="time_bin", columns="direction",
                                  values="congestion_median").sort_index()
             piv.columns = [DIRECTION_KO.get(c, c) for c in piv.columns]
@@ -2739,7 +2885,7 @@ def line_node_sequence(line: str, scope: str, start: str, end: str):
 
 
 def page_congestion_line():
-    """노선/방향/요일유형/시간대를 고르면 노선 전체 기대 혼잡도를 역 순서대로 본다."""
+    """노선/방향/요일유형/시간대를 고르면 노선 전체 예상 혼잡도를 역 순서대로 본다."""
     lookup = load_mart("congestion_edge_lookup")
     if lookup is None:
         st.warning("`04_build_congestion_mart.py` 실행이 필요합니다.")
@@ -2794,7 +2940,7 @@ def page_congestion_line():
                              [time_bin] * len(d)], axis=-1),
         hovertemplate=("<b>%{customdata[0]}</b><br>%{customdata[1]} · %{customdata[2]}"
                        "<br>%{customdata[3]} %{customdata[4]}"
-                       "<br>기대 혼잡도 %{y:.1f}%<extra></extra>"),
+                       "<br>예상 혼잡도 %{y:.1f}%<extra></extra>"),
         showlegend=False))
     for y, c, t in ((80, "#9CA3AF", "체감 가중 시작 80%"),
                     (100, WARN, "정원 100% (1칸 160명)"), (130, DANGER, "혼잡 주의 130%")):
@@ -2808,14 +2954,14 @@ def page_congestion_line():
         xaxis=dict(fixedrange=True, tickangle=-60, gridcolor="#F3F4F6",
                    tickmode="array", tickvals=list(range(len(d))),
                    ticktext=d["표시역명"].tolist()),
-        yaxis=dict(fixedrange=True, title="기대 혼잡도(%)",
+        yaxis=dict(fixedrange=True, title="예상 혼잡도(%)",
                    gridcolor="#EEF0F2", rangemode="tozero"))
     st.plotly_chart(fig, width="stretch",
                     config={"displayModeBar": False, "scrollZoom": False})
 
     c = st.columns(3)
     top = d.loc[d["congestion_median"].idxmax()]
-    c[0].metric("최대 기대 혼잡도", "%.1f%%" % top["congestion_median"],
+    c[0].metric("최대 예상 혼잡도", "%.1f%%" % top["congestion_median"],
                 top["표시역명"], delta_color="off")
     c[1].metric("구간 평균", "%.1f%%" % d["congestion_median"].mean())
     c[2].metric("역 수", "%d개" % len(d))
@@ -2824,18 +2970,19 @@ def page_congestion_line():
         v = d[["표시역명", "congestion_median", "congestion_p90", "n_snapshots"]].copy()
         v.insert(0, "순서", range(1, len(v) + 1))
         st.table(round1(v.rename(columns={"표시역명": "역명",
-                                          "congestion_median": "기대 혼잡도(%)",
+                                          "congestion_median": "예상 혼잡도(%)",
                                           "congestion_p90": "상위10%(%)",
                                           "n_snapshots": "관측 스냅샷"}))
                  .reset_index(drop=True))
 
 
 def page_event():
-    st.caption("**과거 데이터** · 지난 이벤트 날의 실제 승하차 기록으로 본 이벤트 효과입니다 (사후 분석, 실시간 알림 아님).")
+    st.caption("**실제 승하차 데이터** · 지난 이벤트 날의 실제 승하차 기록(관측)으로 본 이벤트 효과입니다 "
+               "(사후 분석, 실시간 알림 아님). 승하차 인원은 실측이고, 전후 비교·DiD 순효과는 그 기록으로 계산한 추정치입니다.")
     l1, l2 = st.columns([4, 1.3])
-    l1.caption("이 효과(승하차 급증)가 **시나리오** 탭의 혼잡 배수 가정의 근거입니다.")
-    l2.button("이 근거로 만든 시나리오 →", key="evp_to_scn", width="stretch",
-              on_click=_go, args=("이벤트 분석", "시나리오"))
+    l1.caption("이 효과(승하차 급증)가 **혼잡 변화 시뮬레이션** 탭의 혼잡 배수 가정의 근거입니다.")
+    l2.button("이 기록으로 만든 시뮬레이션 →", key="evp_to_scn", width="stretch",
+              on_click=_go, args=("이벤트 분석", "혼잡 변화 시뮬레이션"))
     did = load_mart("event_did_mart")
     spike = load_mart("event_spike_mart")
     if did is None and spike is None:
@@ -2925,11 +3072,11 @@ def render_v2_results():
         return
     c = st.columns(3)
     c[0].metric("출발 시각을 바꿀 대안 있음", "%.1f%%" % v23["time_alternative"],
-                help="혼잡 이동 중 ±60분 안에서 출발 시각을 옮기면 100%%+ 혼잡 노출이 기준만큼 줄어드는 비율 "
+                help="혼잡 이동 중 ±60분 안에서 출발 시각을 옮기면 혼잡도 100%% 이상 노출이 기준만큼 줄어드는 비율 "
                      "(시간 조정 %.1f%% + 경로·시간 모두 %.1f%%). 혼잡 감소율이 아닙니다."
                      % (v23["shares"]["time_shiftable"], v23["shares"]["dual"]))
     c[1].metric("경로만 바꿔서 해결", "%.1f%%" % v23["shares"]["route_shiftable"])
-    c[2].metric("회피 어려움", "%.1f%%" % v23["shares"]["structural"],
+    c[2].metric(STRUCTURAL_LABEL, "%.1f%%" % v23["shares"]["structural"],
                 help="경로만 또는 출발 시각만(±60분) 바꿔서는 노출을 기준만큼 줄이지 못하는 이동")
     st.caption("1~8호선 · 역 쌍 %d개(무작위 600 + 지정 20) × 평일 출퇴근 기준 출발 6개 = %s건 중 "
                "정원 100%% 이상 구간을 지나는 혼잡 이동 %s건 기준. 판정 기준은 분석 전에 커밋한 사전 등록(T1)입니다."
@@ -2967,7 +3114,7 @@ def page_project():
              % (gs["nodes"], gs["ride"], gs["transfer"], gs["stations"])],
             ["Time-dependent 적용", "적용 — 각 구간에 실제로 도착하는 시각의 30분 bin 혼잡도·배차로 다시 판정 "
                                      "(step policy). v1 은 출발 시각 bin 을 경로 전체에 고정"],
-            ["경로/시간 대안 판정", "v2.3 사전 등록 기준 T1 (100%+ 노출 5분 이상 또는 절반 이상 감소)"],
+            ["경로/시간 대안 판정", "v2.3 사전 등록 기준 T1 (100% 이상 노출 5분 이상 또는 절반 이상 감소)"],
             ["혼잡도 의미", "과거 패턴 기반 기대값 (정원 대비 승차 인원, 100% = 1칸 160명) · 실시간 정보 아님"],
         ], columns=["항목", "현재 앱"]), hide_index=True, width="stretch")
         st.caption("그래프 수치는 앱 데이터 폴더(route_edge_mart · transfer_edge_mart · station_display_master)에서 "
@@ -3107,7 +3254,7 @@ multi-objective scoring 문제로 재정의했습니다. 혼잡도(%)와 시간(
     with tabs[4]:
         st.subheader("데이터가 없어서 못 하는 것")
         st.dataframe(pd.DataFrame([
-            ["실시간 혼잡도 예측", "실시간 위치·재차 데이터 없음", "과거 패턴 기반 기대 혼잡도"],
+            ["실시간 혼잡도 예측", "실시간 위치·재차 데이터 없음", "과거 패턴 기반 예상 혼잡도"],
             ["객차별 혼잡도 예측", "객차 단위 재차 데이터 없음", "환승 동선상 유리한 호차/문"],
             ["착석 확률", "좌석 점유 데이터 없음", "착석 가능성 proxy 점수"],
             ["이벤트 당일 실제 혼잡도", "혼잡도가 분기 평균 패턴", "이벤트성 spike 기반 위험 보정"],
@@ -3207,16 +3354,16 @@ def page_map_editor():
 # --------------------------------------------------------------------------
 PAGE_CAPTION = {"경로 추천": "출발·도착·시각을 한 번 입력하면 경로와 출발 시각 대안을 함께 봅니다.",
                 "혼잡 탐색": "역·노선별 시간대 혼잡과, 네트워크 전체에서 혼잡을 피할 수 있는 곳을 봅니다.",
-                "이벤트 분석": "과거 이벤트 날의 실제 기록(근거)과, 그 근거로 만든 what-if 시나리오를 봅니다.",
-                "프로젝트 & 검증": "데이터·방법론·검증 결과·한계 (면접관·심사위원·개발자용)."}
+                "이벤트 분석": "과거 이벤트 날의 실제 승하차 기록과, 그 기록을 근거로 만든 가정 기반 혼잡 변화 시뮬레이션을 봅니다.",
+                "프로젝트 소개·검증": "데이터·방법론·검증 결과·한계 (면접관·심사위원·개발자용)."}
 
 VIEW_FN = {("경로 추천", "경로"): "page_route",
            ("경로 추천", "시간 바꿔 보기"): "page_time_shift",
            ("혼잡 탐색", "역·노선별"): "page_congestion",
            ("혼잡 탐색", "네트워크 지도"): "page_atlas",
-           ("이벤트 분석", "시나리오"): "page_event_scenario",
-           ("이벤트 분석", "과거 데이터"): "page_event",
-           ("프로젝트 & 검증", None): "page_project",
+           ("이벤트 분석", "혼잡 변화 시뮬레이션"): "page_event_scenario",
+           ("이벤트 분석", "실제 승하차 데이터"): "page_event",
+           ("프로젝트 소개·검증", None): "page_project",
            ("노선도 편집", None): "page_map_editor"}
 
 
@@ -3235,6 +3382,8 @@ def main():
     _apply_legacy_menu()
     edit = st.query_params.get("edit") == "1"
     page = st.session_state.get("nav_page")
+    if page in PAGE_ALIAS:                                # D-118: 예전 메뉴 이름
+        page = st.session_state["nav_page"] = PAGE_ALIAS[page]
     if page not in NAV and not (page == "노선도 편집" and edit):
         page = st.session_state["nav_page"] = PAGES[0]
 
@@ -3259,6 +3408,8 @@ def main():
     view = None
     if NAV[page]:
         vk = VIEW_KEY[page]
+        if st.session_state.get(vk) in VIEW_ALIAS:         # D-118: 예전 subview 이름
+            st.session_state[vk] = VIEW_ALIAS[st.session_state[vk]]
         if st.session_state.get(vk) not in NAV[page]:
             st.session_state[vk] = NAV[page][0]
         view = st.segmented_control("보기", NAV[page], key=vk, required=True,

@@ -58,6 +58,8 @@ def attach_td(ev: dict, evaluator: TimeDependentEvaluator, depart_min: float) ->
     ev["exposure_100_min_p90"] = round(r.exposure_p90[100], 1)
     ev["depart_min"] = depart_min
     ev["arrive_min"] = r.arrive_min
+    # D-118 (UI-06): 시각에만 더한 첫 승차 대기 (G1). 화면 표시용 전달만 — 비용·순위에는 쓰지 않는다.
+    ev["clock_wait_min"] = float(getattr(r, "clock_wait_min", 0.0) or 0.0)
     ev["edge_congestion"] = {(t.u, t.v): t.congestion for t in r.trace if t.kind == "ride"}
     ev["td_policy"] = r.policy
     # 승차 구간 대기 표기(segments)도 도착 bin 기준 값으로 맞춘다

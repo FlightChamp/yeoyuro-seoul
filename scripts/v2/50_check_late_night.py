@@ -257,7 +257,7 @@ def run_t7(dry) -> dict:
             on.toggle(key="ext_on").set_value(True)
             on.run()
             m49._search(on, *c)
-            ext = {"기대 소요", "시각표 확인 도착", "1~9호선만 이용 시"}
+            ext = set(KA.EXT_METRIC_LABELS) | set(KA.EXT_METRIC_LABELS_OLD)   # D-118 이름 + 예전 이름
             mb = [(m.label, m.value, m.delta or "") for m in b.metric]
             mo = [(m.label, m.value, m.delta or "") for m in on.metric if m.label not in ext]
             out["late"].append({"case": " ".join(c),

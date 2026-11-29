@@ -3,14 +3,15 @@ tests/test_app_ia.py
 ====================
 v2 IA 리팩토링(D-057) 회귀 테스트. 앱을 AppTest 로 실제로 실행한다.
 
-1. 계산 결과 불변   : 엔진 결과 + 경로 화면 metric·요약 줄이 리팩토링 전 기준값(tests/fixtures/app_baseline.json)과 같음
+1. 계산 결과 불변   : 엔진 결과가 기준값(tests/fixtures/app_baseline.json, G1 이면 _g1)과 같음.
+                      화면 metric·요약 줄은 D-118 화면 기준값(app_baseline_g1_ui.json — 63 이 엔진 같음·숫자 같음을 확인하고 만든 것)과 같음
 2. 사이드바         : 1차 메뉴가 정확히 4개
 3. 직접 진입        : 모든 페이지·subview·예전 메뉴 이름으로 들어가 3회 재실행해도 오류 없음
 4. 공유 입력        : 경로 검색 뒤 다른 페이지를 다녀와도 OD·날짜·시각·결과 유지, 시간 비교 입력부도 같은 OD
 5. CTA              : Time Shift 판정 성공일 때만 표시, 클릭 → '시간 바꿔 보기' 자동 계산, 1순위 시각 = CTA 시각
 6. stale            : 검색 뒤 날짜·시각·선호 모드를 바꾸면 이전 결과와 CTA 를 즉시 숨김 (실제 버그 회귀)
 7. 환승 inline      : 환승 구간 바로 아래 빠른 하차·예상 환승 + [자세히 보기], 자료 없으면 '미제공'
-8. 이벤트 통합      : 시나리오 / 과거 데이터 두 subview 와 상호 이동, 시나리오 고유 경고 유지
+8. 이벤트 통합      : 혼잡 변화 시뮬레이션 / 실제 승하차 데이터 두 subview 와 상호 이동, 시뮬레이션 고유 경고 유지 (D-118 이름)
 9. 용어             : 화면에 '구조적'·'이벤트 혼잡 경보'·큰 실시간 안내 박스가 없음
 """
 from __future__ import annotations
@@ -32,17 +33,19 @@ from yeoyuro_v2.time_dependent import g1_name  # noqa: E402
 
 # D-117b: G1 켬(기본)이면 G1 기준값(app_baseline_g1.json, D-117b 에서 생성). 끔이면 원래 기준값(D-057).
 BASE = ROOT / "tests" / "fixtures" / g1_name("app_baseline.json")
+# D-118: 화면 문구·KPI 배치를 바꾼 뒤의 화면 기준값 (G1 켬 기준만 있음. 엔진 부분은 BASE 와 같음을 63 이 확인)
+SCREEN_BASE = ROOT / "tests" / "fixtures" / "app_baseline_g1_ui.json"
 pytestmark = pytest.mark.skipif(
     not (ROOT / "data" / "app_v26" / "data" / "marts" / "route_edge_mart.parquet").exists() or not BASE.exists(),
     reason="앱 데이터 폴더 또는 기준값 파일 없음")
 
-PAGES = ["경로 추천", "혼잡 탐색", "이벤트 분석", "프로젝트 & 검증"]
+PAGES = ["경로 추천", "혼잡 탐색", "이벤트 분석", "프로젝트 소개·검증"]
 VIEWS = [("경로 추천", "view_route", "경로"), ("경로 추천", "view_route", "시간 바꿔 보기"),
          ("혼잡 탐색", "view_explore", "역·노선별"), ("혼잡 탐색", "view_explore", "네트워크 지도"),
-         ("이벤트 분석", "view_event", "시나리오"), ("이벤트 분석", "view_event", "과거 데이터"),
-         ("프로젝트 & 검증", None, None)]
+         ("이벤트 분석", "view_event", "혼잡 변화 시뮬레이션"), ("이벤트 분석", "view_event", "실제 승하차 데이터"),
+         ("프로젝트 소개·검증", None, None)]
 LEGACY = ["쾌적 경로 찾기", "시간 분산", "혼잡 분산 지도", "이벤트 시나리오", "시간대별 혼잡 조회",
-          "빠른 환승 안내", "이벤트 혼잡 경보", "프로젝트 소개 및 검증 리포트"]
+          "빠른 환승 안내", "이벤트 혼잡 경보", "프로젝트 소개 및 검증 리포트", "프로젝트 & 검증"]
 
 
 @pytest.fixture(scope="module")
@@ -85,10 +88,29 @@ def test_engine_unchanged(case, baseline):
     assert H.engine_snapshot(case) == baseline[H.case_id(case)]["engine"]
 
 
+@pytest.fixture(scope="module")
+def screen_baseline():
+    if not SCREEN_BASE.exists():
+        pytest.skip("D-118 화면 기준값 없음")
+    from yeoyuro_v2.time_dependent import FIRST_WAIT_CLOCK
+    if not FIRST_WAIT_CLOCK:
+        pytest.skip("D-118 화면 기준값은 G1 켬 기준")
+    return json.loads(SCREEN_BASE.read_text(encoding="utf-8"))["cases"]
+
+
+def test_screen_baseline_engine_part_same(baseline):
+    """D-118 화면 기준값의 엔진 부분 = 원래 기준값 (표시만 바꾼 패치)."""
+    if not SCREEN_BASE.exists():
+        pytest.skip("D-118 화면 기준값 없음")
+    ui = json.loads(SCREEN_BASE.read_text(encoding="utf-8"))["cases"]
+    assert set(ui) == set(baseline)
+    assert all(ui[k]["engine"] == baseline[k]["engine"] for k in ui)
+
+
 @pytest.mark.parametrize("case", H.CASES, ids=H.case_id)
-def test_screen_numbers_unchanged(case, baseline):
+def test_screen_numbers_unchanged(case, screen_baseline):
     scr = H.screen_snapshot(H.search(case))
-    ref = baseline[H.case_id(case)]["screen"]
+    ref = screen_baseline[H.case_id(case)]["screen"]
     assert scr["exceptions"] == []
     assert [tuple(m) for m in scr["metrics"]] == [tuple(m) for m in ref["metrics"]]
     assert scr["summary"] == ref["summary"]
@@ -198,7 +220,7 @@ def test_no_cta_when_time_shift_fails(case, baseline):
 def test_structural_label_and_card_text():
     at = H.search(H.CASES[0])                    # 상봉→건대입구 08:00 = structural
     w = " ".join(x.value for x in at.warning)
-    assert "**회피 어려움** · 현재 탐색한 경로·시간 대안 범위에서는 뚜렷한 개선안을 찾지 못했습니다." in w
+    assert "**혼잡 회피 어려움** · 현재 탐색한 경로·시간 대안 범위에서는 뚜렷한 개선안을 찾지 못했습니다." in w
     assert any("정해진 경로·시간 대안 범위에서 개선안이 발견되지 않은 이동" in c.value for c in at.caption)
 
 
@@ -271,18 +293,18 @@ def test_transfer_inline_without_tip_line9():
 
 # ---------------------------------------------------------------- 8. 이벤트 통합
 def test_event_subviews_linked():
-    at = _fresh("이벤트 분석", "view_event", "시나리오")
+    at = _fresh("이벤트 분석", "view_event", "혼잡 변화 시뮬레이션")
     at.run()
     _no_exc(at)
-    assert any("가정된 시나리오" in w.value and "차내 혼잡 관측치가 아니라" in w.value for w in at.warning)
+    assert any("차내 혼잡도 관측값이 아닙니다" in w.value and "가정한 시뮬레이션" in w.value for w in at.warning)
     at.button(key="evs_to_past").click().run()
     _no_exc(at)
-    assert at.session_state["view_event"] == "과거 데이터"
+    assert at.session_state["view_event"] == "실제 승하차 데이터"
     txt = " ".join(_texts(at))
     assert "DiD" in txt and "평행추세" in txt
     at.button(key="evp_to_scn").click().run()
     _no_exc(at)
-    assert at.session_state["view_event"] == "시나리오"
+    assert at.session_state["view_event"] == "혼잡 변화 시뮬레이션"
 
 
 # ---------------------------------------------------------------- 9. 용어
@@ -298,11 +320,11 @@ def test_terminology_all_views():
     if (ROOT / "data" / "marts" / "v2" / "mobility_atlas_mart.parquet").exists():   # 지도 mart 가 있을 때만
         at = _fresh("혼잡 탐색", "view_explore", "네트워크 지도")
         at.run()
-        assert any(m.label == "회피 어려움" for m in at.metric)
+        assert any(m.label == "혼잡 회피 어려움" for m in at.metric)
 
 
 def test_project_scope_matches_app():
-    at = _fresh("프로젝트 & 검증")
+    at = _fresh("프로젝트 소개·검증")
     at.run()
     _no_exc(at)
     df = at.dataframe[0].value

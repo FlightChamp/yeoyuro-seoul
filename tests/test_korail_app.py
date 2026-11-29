@@ -179,4 +179,4 @@ def test_app_on_card_texts():
     for t in (KA.BASIS_EXPECTED, KA.BASIS_TIMETABLE, KA.BASIS_STATIC, "운행일 기준: 11월 24일(화)", KA.NO_COMFORT):
         assert t in caps, t
     assert KA.BADGE_UNKNOWN in mds and KA.CONNECT_OK in mds
-    assert [m.label for m in at.metric][:3] == ["기대 소요", "시각표 확인 도착", "1~9호선만 이용 시"]
+    assert [m.label for m in at.metric][:3] == list(KA.EXT_METRIC_LABELS)          # D-118 이름

@@ -1,5 +1,5 @@
 """
-tests/test_project_page.py — '프로젝트 & 검증' 화면의 v2 핵심 결과 (Phase 2-4, D-084).
+tests/test_project_page.py — '프로젝트 소개·검증' 화면의 v2 핵심 결과 (Phase 2-4, D-084).
 
 1. yeoyuro_v2.headline 이 커밋된 mart 에서 리포트와 같은 수치를 계산하는가
 2. 화면이 오류 없이 뜨고, 그 수치·비교 금지 단서·근거 문서를 보여 주는가
@@ -40,7 +40,7 @@ def test_summaries_handle_missing_mart():
 def test_project_page_shows_v2_results():
     from streamlit.testing.v1 import AppTest
     at = AppTest.from_file(str(H.APP), default_timeout=300)
-    at.session_state["nav_page"] = "프로젝트 & 검증"
+    at.session_state["nav_page"] = "프로젝트 소개·검증"
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     met = {m.label: m.value for m in at.metric}
@@ -52,7 +52,7 @@ def test_project_page_shows_v2_results():
         v23, b_struct = ["73.5%", "23.1%", "2.8%", "0.5%"], "5.1%"
     assert met["출발 시각을 바꿀 대안 있음"] == "96.6%"
     assert met["경로만 바꿔서 해결"] == v23[3]
-    assert met["회피 어려움"] == v23[2]
+    assert met["혼잡 회피 어려움"] == v23[2]
     tables = [d.value for d in at.dataframe if "혼잡 이동 중 유형" in d.value.columns]
     assert tables and tables[0]["1~8호선 (v2.3)"].tolist() == v23
     if L9.exists():
