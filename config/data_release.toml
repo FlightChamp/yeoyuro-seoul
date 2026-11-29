@@ -38,26 +38,26 @@ rows = 0
 [groups.GJ]
 operator = "korail"
 enabled = true
-status = "미리보기"
-decision = "D-120"
-evidence = ""
+status = "허용"
+decision = "D-124"
+evidence = "한국철도공사 회신메일 2026-11-30, 공개 웹앱 표시 허용"
 trains = 0
 
 [groups.GC]
 operator = "korail"
 enabled = true
-status = "미리보기"
-decision = "D-120"
-evidence = ""
+status = "허용"
+decision = "D-124"
+evidence = "한국철도공사 회신메일 2026-11-30, 공개 웹앱 표시 허용"
 trains = 0
 depends_on = ["GJ"]  # D-112 5절: 경춘 열차는 청량리·회기·중랑에서 GJ_ 노드·GJC 간선을 지난다
 
 [groups.SB]
 operator = "korail"
 enabled = true
-status = "미리보기"
-decision = "D-120"
-evidence = ""
+status = "허용"
+decision = "D-124"
+evidence = "한국철도공사 회신메일 2026-11-30, 공개 웹앱 표시 허용"
 trains = 0
 
 [groups.AR]
