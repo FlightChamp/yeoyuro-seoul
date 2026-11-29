@@ -499,6 +499,9 @@ def _force_degrade() -> str:
     return os.environ.get("YEOYURO_FORCE_DEGRADE", "").strip().lower()
 
 
+STALE_NOTE = "검색 조건이 바뀌었어요. **[%s]** 를 다시 눌러 주세요."   # D-122 (예전 결과는 숨김)
+
+
 def retime_with_v2(result, context: str = ""):
     """find_route_by_station 결과를 구간 진입 시각 기준으로 다시 판정한다.
 
@@ -1227,7 +1230,7 @@ def _reset_all():
         st.session_state[k] = None
 
 
-CONG_AXIS_MAX = 200                                       # D-121: 혼잡도 그래프 세로축 기본 0~200%
+CONG_AXIS_MAX = 180                                       # D-121 → D-122: 혼잡도 그래프 세로축 기본 0~180%
 
 
 def note_card(title: str, body: str) -> str:
@@ -1238,7 +1241,7 @@ def note_card(title: str, body: str) -> str:
 
 
 def _cong_axis_max(vmax, head: float = 1.08) -> float:
-    """세로축 위 끝: 기본 200%. 자료가 200% 를 넘으면 잘리지 않게 그 값까지 늘린다 (10% 단위)."""
+    """세로축 위 끝: 기본 180%. 자료가 180% 를 넘으면 잘리지 않게 그 값까지 늘린다 (10% 단위)."""
     try:
         v = float(vmax)
     except (TypeError, ValueError):
@@ -1250,7 +1253,7 @@ def _cong_axis_max(vmax, head: float = 1.08) -> float:
 
 def _cong_bands(fig, top: float = CONG_AXIS_MAX):
     """D-119c: 경로 추천 구간 그래프와 같은 옅은 색 띠 (80% 미만 초록 · 80~130% 주황 · 130% 이상 빨강). 데이터는 그대로.
-    D-121: 띠는 세로축 위 끝(top, 기본 200%)까지만 — 예전 400% 띠가 축을 400% 까지 늘리던 문제."""
+    D-121: 띠는 세로축 위 끝(top, 기본 180%)까지만 — 예전 400% 띠가 축을 400% 까지 늘리던 문제."""
     for y0, y1, col in ((0, 80, "rgba(46,125,91,0.06)"), (80, 130, "rgba(168,107,18,0.07)"),
                         (130, top, "rgba(185,74,72,0.07)")):
         fig.add_hrect(y0=y0, y1=y1, fillcolor=col, line_width=0, layer="below")
@@ -1902,8 +1905,7 @@ def page_route():
 
             c1, c2 = st.columns(2)
             c1.date_input("이용 날짜", key="w_date", on_change=_w2c, args=("w_date",))
-            c2.time_input("출발 시각", key="w_time", on_change=_w2c, args=("w_time",),
-                          help="역에서 첫 열차를 기다리기 시작하는 시각입니다 (역 입구~승강장 이동은 포함하지 않음).")
+            c2.time_input("출발 시각", key="w_time", on_change=_w2c, args=("w_time",))   # D-122: 도움말 뺌
             st.selectbox(MODE_WIDGET_LABEL, list(MODE_LABEL), format_func=lambda x: MODE_OPTION_LABEL[x],
                          key="w_mode", on_change=_w2c, args=("w_mode",))
 
@@ -2071,8 +2073,7 @@ def page_route():
             render_extension(_ext_current(), searched=bool(do_search))
         return
     if stale:
-        st.warning("검색 조건(날짜·시각·추천 기준 등)이 바뀌었습니다. **[%s]** 를 다시 눌러 주세요. "
-                   "이전 결과는 지금 조건과 맞지 않아 숨겼습니다." % SEARCH_LABEL)
+        st.warning(STALE_NOTE % SEARCH_LABEL)              # D-122: 짧게
         return
     if _svc().late_night:                                # 심야 입력일 때만 (D-103 R7)
         st.caption("%s — 자정 뒤 입력은 전날 운행일의 시각표·혼잡 통계로 계산합니다. "
@@ -3475,7 +3476,7 @@ H3_TOP10_SHARE, H3_PERM_MEAN = 87.5, 23.8
 # docs/v2/d116_verdict.md: 53 광역 확장 평가(3-B 켬 계산기, cand v4, 작업자 8개 동시), plan 1회 p95 — 같은 PC 연달아 1회 측정
 P95_V1, P95_FAST = 2.364, 1.672
 # 자동 테스트 수 = 이 패치(D-119b)를 적용한 뒤 사용자 PC 전체 pytest 결과 (패치 스크립트의 기대값과 같은 값)
-TEST_COUNT, TEST_AT = 651, "D-121"
+TEST_COUNT, TEST_AT = 651, "D-122"
 
 
 def _sec(title, sub=""):
@@ -3553,29 +3554,33 @@ def render_v2_results():
                 "· '%s'은 경로와 출발 시각을 함께 바꾸면 풀리는 경우가 있습니다." % STRUCTURAL_LABEL)
 
 
+LINE_AVAILABLE, LINE_NOT_YET = "이용 가능", "준비 중"                                  # D-122
+LINE_NOT_YET_SUB = "이 배포에서는 아직 켜지지 않았습니다"
+# 경로 탐색 방식: 다섯 노선 모두 계획 운행 시각표의 개별 열차로 계산한다 (공항철도 = 2025-12-29 계획 시각표).
+LINE_METHOD = {g: "운행 시각표 기반 경로 탐색" for g in ("1", "GJ", "GC", "SB", "AR")}
+
+
 def render_ext_achievements():
     """③ 광역철도 확장(시범) — 혼잡도 연구 통계와 분리. 공개 범위는 정책 파일(config/data_release.toml)에서 읽는다."""
     _sec("광역철도 확장 (시범) — 소요시간 기준 경로 탐색",
          "혼잡도 연구 통계와 별도 · 광역철도 구간은 혼잡도 자료가 없어 소요시간과 계획 시각표로 안내")
-    try:
-        pub, _why = _DR.policy_groups(_DR.load_policy(ROOT / "config" / "data_release.toml"))
-    except Exception:                                    # noqa: BLE001 — 정책을 못 읽으면 공개 노선 없음과 같다 (fail-closed)
-        pub = frozenset()
+    # D-122 (사용자 문구): 노선별 '이용 가능' + 경로 탐색 방식. 표시는 이 배포에서 실제로 켜진 노선(k3b_on)을 따른다 —
+    #   켜지지 않은 노선에 '이용 가능'을 붙이지 않는다 (정책·Secrets 가 꺼 두면 '준비 중').
     chip = ("<div style='display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid %s'>"
             "<span style='display:inline-block;width:28px;height:6px;border-radius:3px;background:%%s'></span>"
             "<b style='min-width:150px'>%%s</b><span class='yc-tag' style='background:%%s;color:%%s'>%%s</span>"
             "<span class='yc-sub' style='margin:0'>%%s</span></div>" % BORDER)
-    rows = [chip % (LINE_COLORS["1"], "코레일 1호선 (서울 구간)", "#E6F2EC", OK, "공개 앱 이용 가능", "3-A · 서울 안 26개 역")]
-    pv = _preview_groups()
+    try:
+        on = frozenset(k3b_on())
+    except Exception:                                    # noqa: BLE001 — 모르면 켜지지 않은 것으로
+        on = frozenset()
+    rows = [chip % (LINE_COLORS["1"], "코레일 1호선 (서울 구간)", "#E6F2EC", OK, LINE_AVAILABLE,
+                    "서울 구간 26개 역 · " + LINE_METHOD["1"])]
     for g, name in (("GJ", "경의중앙선"), ("GC", "경춘선"), ("SB", "수인분당선"), ("AR", "공항철도")):
-        if g in pub:
-            rows.append(chip % (LINE_COLORS[g], name, "#E6F2EC", OK, "공개 앱 이용 가능", "3-B"))
-        elif g in pv:                                    # D-120: 비공개 검토 배포에서만
-            rows.append(chip % (LINE_COLORS[g], name, "#EEF3F9", PRIMARY, "검토용 미리보기",
-                                "3-B · 이용 허락 확인 전, 비공개 검토 배포에서만 켜짐"))
+        if g in on:
+            rows.append(chip % (LINE_COLORS[g], name, "#E6F2EC", OK, LINE_AVAILABLE, LINE_METHOD[g]))
         else:
-            rows.append(chip % (LINE_COLORS[g], name, "#FBF0DC", WARNC, "공개 보류",
-                                "3-B · 로컬 엔진에서 개발·검증, 이용 허락 확인 전 공개하지 않음"))
+            rows.append(chip % (LINE_COLORS[g], name, "#F1F3F6", MUTED, LINE_NOT_YET, LINE_NOT_YET_SUB))
     c1, c2 = st.columns([1.15, 1])
     c1.markdown("<div class='yc-card'><div class='yc-title'>지원 노선과 공개 범위</div>"
                 "<div class='yc-sub'>1~9호선 추천 경로와 별도로, 광역철도를 포함한 더 빠른 경로를 열차번호 단위로 "

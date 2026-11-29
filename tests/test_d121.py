@@ -65,7 +65,7 @@ def test_is_ext_metric():
 # ---------------------------------------------------------------------- 1) 그래프 축
 def test_axis_max():
     src = APP.read_text(encoding="utf-8")
-    assert "CONG_AXIS_MAX = 200" in src and "(130, top," in src      # 역·노선별 띠는 축 끝까지만
+    assert "CONG_AXIS_MAX = 180" in src and "(130, top," in src      # D-122: 180%, 역·노선별 띠는 축 끝까지만
 
 
 # ---------------------------------------------------------------------- 5) 공항철도 확정 추천

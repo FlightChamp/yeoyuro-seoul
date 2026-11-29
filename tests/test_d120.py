@@ -183,9 +183,7 @@ def test_app_preview_all_lines(monkeypatch):
         at.session_state["nav_page"] = "프로젝트 소개·검증"
         at.run()
         mds = " ".join(m.value for m in at.markdown)
-        pub = DR.policy_groups(DR.load_policy())[0]                            # D-121a: 승인(허용)된 노선은 '공개 앱 이용 가능'
-        assert mds.count(">검토용 미리보기<") == 4 - len(pub)
-        assert mds.count(">공개 앱 이용 가능<") == len(pub) + 1                    # + 코레일 1호선(3-A) 칩
-        assert ">공개 보류<" not in mds
+        # D-122: 칩은 이 배포에서 켜진 노선 기준 '이용 가능' (미리보기 구분은 사이드바 안내가 맡음)
+        assert mds.count(">이용 가능<") == 5 and ">준비 중<" not in mds and ">공개 보류<" not in mds
     finally:
         T._fresh_cache()

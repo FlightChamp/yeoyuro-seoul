@@ -125,9 +125,9 @@ def test_project_page_sections():
     assert i_res < i_ext < i_eng
     assert "2.364초 → 1.672초" in mds and "약 29% 단축" in mds and "D-116b" in mds
     assert "87.5%" in mds and "혼잡도 기반 회피 연구 통계에 포함하지 않습니다" in mds
-    assert "코레일 1호선 (서울 구간)" in mds and "공개 앱 이용 가능" in mds
-    from yeoyuro_v2 import data_release as DR
-    pub, _ = DR.policy_groups(DR.load_policy(ROOT / "config" / "data_release.toml"))
-    n_hold = sum(1 for g in ("GJ", "GC", "SB", "AR") if g not in pub)
-    assert mds.count(">공개 보류<") == n_hold                         # 공개 범위는 정책 파일 그대로
+    assert "코레일 1호선 (서울 구간)" in mds and "서울 구간 26개 역 · 운행 시각표 기반 경로 탐색" in mds
+    from yeoyuro_v2 import korail_app as KA
+    n_on = 4 if KA.k3b_ready(ROOT) else 0                        # D-122: 이 배포에서 실제로 켜진 노선 (로컬 = 정차표 있으면 전부)
+    assert mds.count(">이용 가능<") == 1 + n_on and mds.count(">준비 중<") == 4 - n_on
+    assert ">공개 보류<" not in mds
     assert "시간축 정확성 (G1)" in mds and "두 엔진 모두" in mds
