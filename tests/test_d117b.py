@@ -51,3 +51,18 @@ def test_app_reads_g1_marts():
     src = (ROOT / "app" / "streamlit" / "yeoyuro_seoul_app.py").read_text(encoding="utf-8")
     assert 'G1_MARTS = ("od_shiftability_mart", "mobility_atlas_mart", "event_scenario_mart", "line9_shiftability_mart")' in src
     assert 'name = name + "_g1"' in src
+
+
+def test_v23_g1_headline_constants():
+    """README·v2_results 의 ★ 수치 (G1 수정 뒤, D-117c)."""
+    s = HL.v23_summary(pd.read_parquet(G1["od_shiftability_mart"]))
+    assert (s["n_units"], s["n_od"], s["n_hot"], s["n_structural"]) == (3720, 620, 1683, 47)
+    assert s["shares"] == {"time_shiftable": 74.0, "dual": 22.6, "structural": 2.8, "route_shiftable": 0.6}
+    assert s["time_alternative"] == 96.6
+
+
+def test_v26_g1_headline_constants():
+    s = HL.v26_summary(pd.read_parquet(G1["line9_shiftability_mart"]))
+    assert s["A"]["shares"] == {"time_shiftable": 69.2, "dual": 19.9, "structural": 8.1, "route_shiftable": 2.8}
+    assert s["B"]["shares"] == {"time_shiftable": 71.8, "dual": 21.2, "structural": 5.0, "route_shiftable": 2.0}
+    assert s["A"]["n_od"] == 300 and s["B"]["n_od"] == 300
