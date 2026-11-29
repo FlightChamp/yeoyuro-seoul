@@ -144,6 +144,7 @@ def test_app_off_dotted_extension_and_no_extension_stations():
     from streamlit.testing.v1 import AppTest
     at = AppTest.from_file(str(APP), default_timeout=600)
     _route(at)
+    at.session_state["ext_on"] = False                                       # D-120: 기본은 켬 → 끔 상태를 만들어 검사
     at.run()
     assert not at.exception and at.toggle(key="ext_on").value is False
     assert at.toggle(key="ext_on").label == KA.TOGGLE_LABEL == "광역철도 노선 포함"

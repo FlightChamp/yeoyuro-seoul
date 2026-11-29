@@ -134,6 +134,7 @@ def _search(on, o, d, date, hm):
     at = AppTest.from_file(str(APP), default_timeout=600)
     at.session_state["nav_page"] = "경로 추천"
     at.session_state["view_route"] = "경로"
+    at.session_state["ext_on"] = False                    # D-120: 기본 켬 → 끔에서 시작해 기존 흐름 그대로
     at.run()
     if on:
         at.toggle(key="ext_on").set_value(True)

@@ -571,8 +571,10 @@ DEFAULTS = {
     "q_date": _D_DATE,
     "q_time": _D_TIME,
     "q_mode": "calm",
-    # 광역철도 확장 (D-101): 세션마다 기본 끔. 결과는 기존 경로 결과와 따로 보관한다.
-    "ext_on": False,
+    # 광역철도 확장 (D-101): 결과는 기존 경로 결과와 따로 보관한다.
+    # D-119c 항목 11 → D-120 보정: 기본 켬. D-119c 는 page_route 의 setdefault 로 켰지만, 여기 DEFAULTS 가 먼저 False 를
+    # 넣어 실제로는 꺼진 채였다 (D-120 테스트에서 발견). 테스트 도구(app_harness·49)는 끔에서 시작한다.
+    "ext_on": True,
     "ext_result": None,
     "ext_query": None,
     "ext_flash": None,
@@ -673,6 +675,18 @@ def _k3b_source():
     if _DR.resolve_mode(ROOT) == "local":
         return _DR.resolve_k3b(ROOT, environ={_DR.ENV_MODE: "local"})
     return _DR.resolve_k3b(ROOT, secrets=_secrets(), environ={_DR.ENV_MODE: "public"})
+
+
+PREVIEW_NOTE = ("검토용 미리보기 · 광역철도 노선 일부는 이용 허락 확인 전이라 "
+                "비공개 검토 배포에서만 켜져 있습니다.")                  # D-120
+
+
+def _preview_groups() -> frozenset:
+    """D-120: '미리보기'로 켜진 3-B 노선 (공개 모드 + Secrets [release] preview 일 때만). 실패하면 빈 집합."""
+    try:
+        return frozenset(getattr(_k3b_source(), "preview", frozenset()))
+    except Exception:                                    # noqa: BLE001
+        return frozenset()
 
 
 def k3b_on() -> frozenset:
@@ -1799,7 +1813,6 @@ def render_calc_basis(ts, c=None):
 
 
 def page_route():
-    st.session_state.setdefault("ext_on", True)          # D-119c: 광역철도 노선 포함 기본 켬 (사용자 결정)
     disp = load_display_master()
     bundle = load_map_bundle(ensure_map_fresh())
     if disp is None:
@@ -3432,7 +3445,7 @@ H3_TOP10_SHARE, H3_PERM_MEAN = 87.5, 23.8
 # docs/v2/d116_verdict.md: 53 광역 확장 평가(3-B 켬 계산기, cand v4, 작업자 8개 동시), plan 1회 p95 — 같은 PC 연달아 1회 측정
 P95_V1, P95_FAST = 2.364, 1.672
 # 자동 테스트 수 = 이 패치(D-119b)를 적용한 뒤 사용자 PC 전체 pytest 결과 (패치 스크립트의 기대값과 같은 값)
-TEST_COUNT, TEST_AT = 614, "D-119c"
+TEST_COUNT, TEST_AT = 636, "D-120"
 
 
 def _sec(title, sub=""):
@@ -3523,9 +3536,13 @@ def render_ext_achievements():
             "<b style='min-width:150px'>%%s</b><span class='yc-tag' style='background:%%s;color:%%s'>%%s</span>"
             "<span class='yc-sub' style='margin:0'>%%s</span></div>" % BORDER)
     rows = [chip % (LINE_COLORS["1"], "코레일 1호선 (서울 구간)", "#E6F2EC", OK, "공개 앱 이용 가능", "3-A · 서울 안 26개 역")]
+    pv = _preview_groups()
     for g, name in (("GJ", "경의중앙선"), ("GC", "경춘선"), ("SB", "수인분당선"), ("AR", "공항철도")):
         if g in pub:
             rows.append(chip % (LINE_COLORS[g], name, "#E6F2EC", OK, "공개 앱 이용 가능", "3-B"))
+        elif g in pv:                                    # D-120: 비공개 검토 배포에서만
+            rows.append(chip % (LINE_COLORS[g], name, "#EEF3F9", PRIMARY, "검토용 미리보기",
+                                "3-B · 이용 허락 확인 전, 비공개 검토 배포에서만 켜짐"))
         else:
             rows.append(chip % (LINE_COLORS[g], name, "#FBF0DC", WARNC, "공개 보류",
                                 "3-B · 로컬 엔진에서 개발·검증, 이용 허락 확인 전 공개하지 않음"))
@@ -3901,6 +3918,8 @@ def main():
     st.sidebar.divider()
     st.sidebar.caption(SIDEBAR_NOTE, help=DISCLAIMER)
     st.sidebar.caption("Yeoyuro Seoul v2")
+    if _preview_groups():                                # D-120: 비공개 검토 배포에서만 보임
+        st.sidebar.caption(PREVIEW_NOTE)
     if _force_degrade():
         # 점검용 강제 대체가 켜진 채 앱을 쓰는 실수를 막는다 (D-077). 평소에는 표시되지 않는다.
         st.sidebar.warning("🔧 점검 모드: 강제 대체 켜짐 (`YEOYURO_FORCE_DEGRADE=%s`). "

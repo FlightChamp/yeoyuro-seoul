@@ -289,6 +289,7 @@ def test_off_app_does_not_load_korail_modules():
         "from streamlit.testing.v1 import AppTest\n"
         "at = AppTest.from_file(%r, default_timeout=600)\n"
         "at.session_state['nav_page'] = '경로 추천'; at.session_state['view_route'] = '경로'\n"
+        "at.session_state['ext_on'] = False\n"                                  # D-120: 기본 켬 → 끔 상태로
         "at.run()\n"
         "assert not at.exception, at.exception\n"
         "bad = [m for m in sys.modules if m.split('.')[-1] in ('korail_line1', 'train_timetable', 'korail_engine')]\n"

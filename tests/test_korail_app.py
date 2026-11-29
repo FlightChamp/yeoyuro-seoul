@@ -133,13 +133,15 @@ def _route(at):
 
 
 def test_app_off_default_and_toggle_clear():
-    """A1·B1·B4: 기본 끔(목록 그대로), 켜고 월계를 고른 뒤 끄면 비우고 안내."""
+    """A1·B1·B4: D-119c/D-120 기본 켬. 끄면 목록 그대로, 켜고 월계를 고른 뒤 끄면 비우고 안내."""
     from streamlit.testing.v1 import AppTest
     at = AppTest.from_file(str(APP), default_timeout=600)
     _route(at)
     at.run()
     assert not at.exception
-    assert at.toggle(key="ext_on").value is False
+    assert at.toggle(key="ext_on").value is True                              # D-119c 항목 11 (D-120 보정)
+    at.toggle(key="ext_on").set_value(False)
+    at.run()
     n_off = len(at.selectbox(key="sel_origin").options)
     at.toggle(key="ext_on").set_value(True)
     at.run()

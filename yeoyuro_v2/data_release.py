@@ -9,6 +9,9 @@ yeoyuro_v2/data_release.py — 3-B 정차표 실행 모드·공개 정책·비�
 | local (로컬 개발) | 환경 변수 YEOYURO_DATA_MODE=local, 또는 저장소 맨 위 표시 파일 `.yeoyuro_local_dev` (git 무시) | 로컬 정차표 파일 그대로 (지금 동작) |
 | public (기본) | 그 밖의 모든 경우 | config/data_release.toml 의 C1~C6 을 모두 통과한 노선만, 비공개 저장소에서 받음 |
 
+D-120 검토용 미리보기: 정책 status = "미리보기" 인 노선은 Streamlit Secrets 에 [release] preview = true 가 있는
+배포(비공개 검토 배포)에서만 C1·C2 를 통과한 것으로 본다. 그 밖의 배포에서는 '보류'와 똑같이 꺼진다. 이용허락 판단이 아니다.
+
 fail-closed: public 모드는 로컬 3-B 파일을 열지 않는다. Secrets 가 없거나, 받기·해시·검사가 실패하면 그 노선만 끈다.
 노출 방지: 실패는 일반 코드(auth·network·timeout·size·hash·schema·policy·config)로만 남긴다. 토큰·응답 본문·정차표 행·
 예외 원문은 로그·반환값·화면 어디에도 넣지 않는다. 토큰은 HTTP 헤더에만 넣는다 (URL 에 넣지 않음).
@@ -39,6 +42,7 @@ TIMEOUT_SEC = 15
 COLUMNS = {"day_type": "str", "group": "str", "line": "str", "train": "str", "direction": "str",
            "stop_seq": "int", "code": "int", "arr_min": "float", "dep_min": "float"}
 DAY_TYPES = {"weekday", "saturday", "sunday"}
+STATUS_OK, STATUS_PREVIEW = "허용", "미리보기"
 CODES = ("auth", "network", "timeout", "size", "hash", "schema", "policy", "config", "secret")
 
 
@@ -80,16 +84,27 @@ def load_policy(path: Path | None = None) -> Policy:
     return Policy(ops, grs, problems)
 
 
-def policy_groups(pol: Policy) -> tuple[frozenset, dict]:
-    """C1·C2·C3 와 의존성으로 켤 수 있는 노선 → (노선 집합, {노선: 끈 이유 코드})."""
+def preview_flag(secrets: Mapping | None) -> bool:
+    """D-120: Secrets [release] preview 가 참(true·"true"·1)일 때만 True. 모양이 이상하면 False (fail-closed)."""
+    try:
+        v = ((secrets or {}).get("release", {}) or {}).get("preview", False)
+    except Exception:                                    # noqa: BLE001
+        return False
+    return v is True or str(v).strip().lower() in ("true", "1", "yes")
+
+
+def policy_groups(pol: Policy, preview: bool = False) -> tuple[frozenset, dict]:
+    """C1·C2·C3 와 의존성으로 켤 수 있는 노선 → (노선 집합, {노선: 끈 이유 코드}).
+    D-120: status '미리보기' 는 preview=True(비공개 검토 배포)일 때만, evidence 없이 통과. '허용'은 그대로 evidence 필요."""
     why: dict = {}
     ok = set()
     for g in sorted(ALL_GROUPS):
         s = pol.groups.get(g)
         if s is None or f"group:{g}" in pol.problems or f"operator:{s.get('operator')}" in pol.problems:
             why[g] = "config"
-        elif not (s.get("enabled") is True and s.get("status") == "허용" and str(s.get("decision", "")).strip()
-                  and str(s.get("evidence", "")).strip()):
+        elif not (s.get("enabled") is True and str(s.get("decision", "")).strip() and (
+                (s.get("status") == STATUS_OK and str(s.get("evidence", "")).strip())
+                or (s.get("status") == STATUS_PREVIEW and preview))):
             why[g] = "policy"
         else:
             ok.add(g)
@@ -198,6 +213,7 @@ class K3BSource:
     stop_times: pd.DataFrame | None            # public 이고 켜진 노선이 있을 때만 (켜진 노선 행만)
     reasons: dict = field(default_factory=dict)  # {노선: 끈 이유 코드} — 화면·로그에는 이 코드만
     requested: tuple = ()                      # 요청을 보낸 운영사 (검사용)
+    preview: frozenset = frozenset()           # D-120: 켜진 노선 중 '미리보기'(이용허락 확인 전)로 켜진 것
 
 
 def _secret_token(secrets: Mapping | None, op: str) -> str | None:
@@ -212,7 +228,8 @@ def _secret_token(secrets: Mapping | None, op: str) -> str | None:
 def load_public(policy: Policy, secrets: Mapping | None,
                 http_get: Callable | None = None) -> K3BSource:
     """public 모드: C1~C6 을 통과한 노선만. 정책에서 켜진 노선이 없는 운영사는 요청하지 않는다."""
-    want, why = policy_groups(policy)
+    pv = preview_flag(secrets)
+    want, why = policy_groups(policy, preview=pv)
     frames, got, requested = [], set(), []
     for op in sorted(OPERATOR_GROUPS):
         need = want & OPERATOR_GROUPS[op]
@@ -243,7 +260,8 @@ def load_public(policy: Policy, secrets: Mapping | None,
     for g in got:
         why.pop(g, None)
     st = pd.concat(frames, ignore_index=True) if frames else None
-    return K3BSource("public", frozenset(got), st, why, tuple(requested))
+    prev = frozenset(g for g in got if policy.groups.get(g, {}).get("status") == STATUS_PREVIEW)
+    return K3BSource("public", frozenset(got), st, why, tuple(requested), prev)
 
 
 def resolve_k3b(root: Path | None = None, secrets: Mapping | None = None, environ: Mapping | None = None,

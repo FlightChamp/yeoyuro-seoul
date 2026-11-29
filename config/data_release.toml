@@ -10,7 +10,12 @@
 # 하나라도 어긋나면 그 노선만 끈다. 공개 모드는 로컬 3-B 파일을 읽지 않는다.
 #
 # 이 파일에는 토큰을 쓰지 않는다. 토큰은 Streamlit Secrets 의 [k3b_remote.<운영사>] token 에만 둔다.
-# D-107 보류 (2026-11-28): 모든 노선 enabled = false, status = "보류". 바꾸려면 새 D 번호로 커밋한다.
+# D-107 보류 (2026-11-28): 이용허락 확인 기록 없음 — D-107 은 그대로 유효하다.
+# D-120 검토용 미리보기 (2026-11-29, 사용자 결정): 모든 노선 status = "미리보기".
+#   C1 의 예외: Streamlit Secrets 에 [release] preview = true 가 있는 배포(비공개 검토 배포)에서만 켜지고,
+#   그 밖의 배포에서는 '보류'와 똑같이 꺼진다. C4~C6(토큰·해시·검사)은 그대로 적용한다. 이용허락 판단이 아니다.
+#   공개 전환: 이용허락 근거를 받은 노선만 새 D 번호로 status = "허용" + evidence (scripts/v2/65_k3b_release.py approve).
+#   되돌리기: Secrets 에서 [release] preview 를 지우면 즉시 모든 '미리보기' 노선이 꺼진다.
 
 schema = 1
 
@@ -32,33 +37,33 @@ rows = 0
 
 [groups.GJ]
 operator = "korail"
-enabled = false
-status = "보류"
-decision = "D-107"
+enabled = true
+status = "미리보기"
+decision = "D-120"
 evidence = ""
 trains = 0
 
 [groups.GC]
 operator = "korail"
-enabled = false
-status = "보류"
-decision = "D-107"
+enabled = true
+status = "미리보기"
+decision = "D-120"
 evidence = ""
 trains = 0
 depends_on = ["GJ"]  # D-112 5절: 경춘 열차는 청량리·회기·중랑에서 GJ_ 노드·GJC 간선을 지난다
 
 [groups.SB]
 operator = "korail"
-enabled = false
-status = "보류"
-decision = "D-107"
+enabled = true
+status = "미리보기"
+decision = "D-120"
 evidence = ""
 trains = 0
 
 [groups.AR]
 operator = "arex"
-enabled = false
-status = "보류"
-decision = "D-107"
+enabled = true
+status = "미리보기"
+decision = "D-120"
 evidence = ""
 trains = 0

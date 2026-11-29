@@ -115,14 +115,20 @@ def test_public_mode_ignores_local_file(tmp_path):
 
 # ---------------------------------------------------------------------- 정책
 def test_shipped_policy_all_disabled():
+    """D-120 뒤: 노선은 '미리보기'(또는 근거가 기록된 '허용')뿐. 미리보기 노선은 Secrets 플래그 없는 공개 배포에서 꺼진다."""
+    import re
     pol = DR.load_policy()
     assert not pol.problems
     g, why = DR.policy_groups(pol)
-    assert g == frozenset() and set(why) == DR.ALL_GROUPS and set(why.values()) == {"policy"}
-    for s in pol.groups.values():
-        assert s["enabled"] is False and s["status"] == "보류" and s["decision"] == "D-107"
-    for s in pol.operators.values():
-        assert s["repo"] == "" and s["sha256"] == ""
+    for k, s in pol.groups.items():
+        assert s["status"] in (DR.STATUS_PREVIEW, DR.STATUS_OK)
+        if s["status"] == DR.STATUS_PREVIEW:
+            assert s["decision"] == "D-120" and s["evidence"] == "" and k not in g and why[k] == "policy"
+        else:                                                                   # 허용은 근거·새 D 번호가 있어야
+            assert s["evidence"].strip() and s["decision"] not in ("D-107", "D-120")
+    for s in pol.operators.values():                                            # 비어 있거나(준비 전) 모양이 맞거나
+        assert (s["repo"] == "" and s["sha256"] == "") or (
+            re.fullmatch(r"[\w.-]+/[\w.-]+", s["repo"]) and re.fullmatch(r"[0-9a-f]{64}", s["sha256"]))
     text = (ROOT / "config" / "data_release.toml").read_text(encoding="utf-8")
     assert "token =" not in text and "ghp_" not in text                         # 정책 파일에 토큰 자리 없음
     assert FAKE not in (ROOT / "config" / "data_release.toml").read_text(encoding="utf-8")
