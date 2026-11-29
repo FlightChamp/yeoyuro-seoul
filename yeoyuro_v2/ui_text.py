@@ -111,10 +111,10 @@ def map_legend(ext_on: bool, groups, reasons: dict | None = None, mode: str = "l
         by_kind.setdefault(_reason_kind(mode, reasons.get(g)), []).append(g)
     unavailable = ["%s — %s" % (_join(gs), kind) for kind, gs in by_kind.items()]
     if not ext_on:
-        dotted = ["회색 점선: 광역철도 확장이 꺼져 있어 검색에 포함되지 않는 구간 (%s%s)"
+        dotted = ["회색 점선: 광역철도 비교가 꺼져 있어 검색에 포함되지 않는 구간 (%s%s)"
                   % (LINE1_KORAIL, "·" + _join(K3B_ORDER))]
         can = LINE1_KORAIL + ("·" + _join(on3b) if on3b else "")
-        hint = "'광역철도 확장 (시범)'을 켜면 %s을 함께 검색합니다." % can
+        hint = "'광역철도 경로도 함께 비교'를 켜면 %s을 함께 검색합니다." % can
         if unavailable:
             hint += " 켜도 계산하지 않는 노선: " + " / ".join(unavailable) + "."
         solid = LEGEND_SOLID + " (1~9호선)"
@@ -123,3 +123,28 @@ def map_legend(ext_on: bool, groups, reasons: dict | None = None, mode: str = "l
         dotted = ["회색 점선: " + u for u in unavailable]
         hint = ""
     return {"solid": solid, "dotted": dotted, "hint": hint, "endpoints": LEGEND_ENDPOINTS, "howto": MAP_HOWTO}
+
+
+# ---------------------------------------------------------------- 대표 예시 (UI-03, D-119)
+# 버튼을 누르면 입력값만 채우고 실제 엔진으로 검색한다 (결과를 적어 두지 않음).
+# 기대 판정은 tests/test_d119.py 가 같은 날짜 규칙으로 엔진을 직접 돌려 확인한다.
+EXAMPLES = [
+    {"key": "ex_time", "icon": ":material/schedule:", "title": "출발 시간 조정", "desc": "출근길 혼잡을 출발 시각으로 피하기",
+     "o": "신림", "d": "강남", "hhmm": "08:15", "mode": "calm", "ext": False, "expect": "time"},
+    {"key": "ex_route", "icon": ":material/alt_route:", "title": "경로 변경", "desc": "덜 붐비는 다른 경로 찾기",
+     "o": "서울역", "d": "강남", "hhmm": "08:00", "mode": "calm", "ext": False, "expect": "route"},
+    {"key": "ex_ext", "icon": ":material/train:", "title": "광역철도 비교", "desc": "코레일 1호선을 포함한 이동 대안",
+     "o": "신도림", "d": "석계", "hhmm": "08:00", "mode": "calm", "ext": True, "expect": "ext"},
+]
+
+
+def example_date(today, is_holiday, event_ranges=()):
+    """대표 예시 날짜: 오늘 다음 날부터 첫 평일 중 공휴일·이벤트 영향 기간(YYYY-MM-DD 문자열 쌍)이 아닌 날."""
+    import datetime as _dt
+    d = today
+    for _ in range(60):
+        d = d + _dt.timedelta(days=1)
+        s = d.isoformat()
+        if d.weekday() < 5 and not is_holiday(d) and not any(a <= s <= b for a, b in event_ranges):
+            return d
+    return d

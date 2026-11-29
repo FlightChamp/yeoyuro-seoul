@@ -74,7 +74,7 @@ def test_bridge_passes_first_wait_without_changing_cost():
 # ---------------------------------------------------------------------- 2. 노선도 범례
 def test_legend_ext_off_says_toggle_not_permission():
     lg = UT.map_legend(False, frozenset(), {g: "local_missing" for g in UT.K3B_ORDER}, "local")
-    assert "광역철도 확장이 꺼져 있어" in lg["dotted"][0]
+    assert "광역철도 비교가 꺼져 있어" in lg["dotted"][0]
     assert "이용 허락" not in " ".join(lg["dotted"])                 # 끔 = 토글 때문 (허락 문제라고 하지 않음)
     assert "코레일 1호선" in lg["hint"] and "이 환경에 시각표 자료가 없어" in lg["hint"]
     assert lg["howto"].startswith("역을 직접 검색하거나")
@@ -115,7 +115,7 @@ def test_route_card_time_kpis_match_engine():
     assert any("첫 열차 예상 대기 약" in c and "대기 포함 총 예상 소요 약" in c and "혼잡 반영 환산시간" in c for c in caps)
     assert any(c.startswith("- **예상 소요시간**") or UT.TIME_HELP in c for c in
                [m.value for m in at.markdown] + caps)
-    assert any(e.label == "계산 기준" for e in at.expander)
+    assert any(e.label == "계산 기준과 데이터 한계" for e in at.expander)        # D-119 제목
     # 화면의 예상 도착 = 엔진 arrive_min (같은 계산 경로)
     import station_routing as sr
     from yeoyuro_v2.app_bridge import retime_result
@@ -131,7 +131,7 @@ def test_route_card_time_kpis_match_engine():
     assert met[0][1] == "%.0f분" % rec["actual_time_min"]
     assert met[1][1] == UT.clock_label(rec["arrive_min"], rec["depart_min"])
     # 노선도 범례 (끔 상태)
-    assert any("광역철도 확장이 꺼져 있어" in m.value for m in at.markdown)
+    assert any("광역철도 비교가 꺼져 있어" in m.value for m in at.markdown)
 
 
 @pytest.mark.skipif(not (ROOT / "data" / "marts" / "v2" / "mobility_atlas_mart.parquet").exists(),
@@ -145,17 +145,18 @@ def test_atlas_two_denominator_groups():
     at.run()
     assert not at.exception
     mds = [m.value for m in at.markdown]
-    assert any(m.startswith("**① 전체 선택 표본 기준**") and "1,860건" in m for m in mds)       # 오전 피크 = 620 × 3
+    ga = [m for m in mds if "① 전체 선택 표본 기준" in m]                 # D-119: 두 묶음 = HTML 카드·막대
+    gb = [m for m in mds if "② 혼잡 이동 중" in m]
+    assert ga and "1,860건" in ga[0]                                         # 오전 피크 = 620 × 3
     odm = pd.read_parquet(ROOT / "data" / "marts" / "v2" / g1_name("od_shiftability_mart.parquet"))
     sub = odm[odm.base_time.isin(("07:30", "08:00", "08:30"))]
     n_hot = int((sub.final_shiftability_type != "calm").sum())
-    assert any(m.startswith("**② 혼잡 이동 중 대응 유형**") and format(n_hot, ",") in m for m in mds)
-    met = {m.label: m.value for m in at.metric}
+    assert gb and format(n_hot, ",") in gb[0]
     calm = 100 * (sub.final_shiftability_type == "calm").mean()
-    assert met["여유로운 이동"] == "%.1f%%" % calm and met["혼잡 이동"] == "%.1f%%" % (100 - calm)
+    assert ">%.1f%%<" % calm in ga[0] and ">%.1f%%<" % (100 - calm) in ga[0]
     st_share = 100 * (sub.final_shiftability_type == "structural").sum() / n_hot
-    assert met["혼잡 회피 어려움"] == "%.1f%%" % st_share
-    assert "여유 (Calm)" not in met and "역 쌍 수" not in " ".join(r.options[0] for r in at.radio if r.options)
+    assert "혼잡 회피 어려움</span><b>%.1f%%</b>" % st_share in gb[0]
+    assert "여유 (Calm)" not in " ".join(mds) and "역 쌍 수" not in " ".join(r.options[0] for r in at.radio if r.options)
 
 
 def test_event_and_menu_aliases():
@@ -193,7 +194,7 @@ def test_extension_compare_table():
     at.date_input[0].set_value(dt.date(2026, 10, 14))
     at.time_input[0].set_value(dt.time(8, 0))
     at.run()
-    [b for b in at.button if b.label == "경로 검색"][0].click()
+    [b for b in at.button if b.label == "추천 경로 찾기"][0].click()
     at.run()
     assert not at.exception, [e.value[:300] for e in at.exception]
     tabs = [d.value for d in at.dataframe if list(d.value.columns) == ["항목", "1~9호선 추천 경로", "광역철도 포함 경로"]]

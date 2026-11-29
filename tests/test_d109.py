@@ -74,7 +74,7 @@ def _search(o, d, date, hm):
     at.date_input[0].set_value(dt.date.fromisoformat(date))
     at.time_input[0].set_value(dt.time(*map(int, hm.split(":"))))
     at.run()
-    [b for b in at.button if b.label == "경로 검색"][0].click()
+    [b for b in at.button if b.label == "추천 경로 찾기"][0].click()
     at.run()
     return at
 

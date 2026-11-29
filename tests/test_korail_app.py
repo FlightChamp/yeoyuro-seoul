@@ -170,7 +170,7 @@ def test_app_on_card_texts():
     at.date_input[0].set_value(dt.date(2026, 11, 24))
     at.time_input[0].set_value(dt.time(8, 0))
     at.run()
-    [b for b in at.button if b.label == "경로 검색"][0].click()
+    [b for b in at.button if b.label == "추천 경로 찾기"][0].click()
     at.run()
     assert not at.exception
     caps = " ".join(c.value for c in at.caption)

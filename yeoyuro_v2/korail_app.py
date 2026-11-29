@@ -41,7 +41,7 @@ def _T():
     from yeoyuro_v2 import train_timetable as T
     return T
 
-TOGGLE_LABEL = "광역철도 확장 (시범)"
+TOGGLE_LABEL = "광역철도 경로도 함께 비교 (시범)"      # D-119 (이전: 광역철도 확장 (시범))
 TOGGLE_HELP = ("켜면 코레일 1호선(서울 안 26개 역)과 경의중앙선·수인분당선·공항철도 구간을 포함한 경로를 기존 결과 "
                "아래에 따로 보여 줍니다. 확장 구간은 혼잡도 자료가 없어 소요시간 기준으로만 비교합니다.")
 TOGGLE_HELP_3A_ONLY = ("켜면 코레일 1호선(서울 안 26개 역)을 포함한 경로를 기존 결과 아래에 따로 보여 줍니다. "

@@ -144,7 +144,7 @@ def _search(on, o, d, date, hm):
     h, m = map(int, hm.split(":"))
     at.time_input[0].set_value(dt.time(h, m))
     at.run()
-    [b for b in at.button if b.label == "경로 검색"][0].click()
+    [b for b in at.button if b.label == "추천 경로 찾기"][0].click()
     at.run()
     assert not at.exception
     return " ".join(c.value for c in at.caption)

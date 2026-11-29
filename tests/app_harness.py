@@ -99,9 +99,9 @@ def search(case, timeout: int = 300):
     at.date_input[0].set_value(dt.date.fromisoformat(date))
     h, m = map(int, hhmm.split(":"))
     at.time_input[0].set_value(dt.time(h, m))
-    [s for s in at.selectbox if s.label == "선호 모드"][0].set_value(mode)
+    at.selectbox(key="w_mode").set_value(mode)              # D-119: 라벨 "추천 기준" (키로 찾음)
     at.run()
-    [b for b in at.button if b.label == "경로 검색"][0].click()
+    at.button(key="btn_search").click()                       # D-119: 라벨 "추천 경로 찾기"
     at.run()
     return at
 

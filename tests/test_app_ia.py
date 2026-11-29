@@ -8,7 +8,7 @@ v2 IA 리팩토링(D-057) 회귀 테스트. 앱을 AppTest 로 실제로 실행�
 2. 사이드바         : 1차 메뉴가 정확히 4개
 3. 직접 진입        : 모든 페이지·subview·예전 메뉴 이름으로 들어가 3회 재실행해도 오류 없음
 4. 공유 입력        : 경로 검색 뒤 다른 페이지를 다녀와도 OD·날짜·시각·결과 유지, 시간 비교 입력부도 같은 OD
-5. CTA              : Time Shift 판정 성공일 때만 표시, 클릭 → '시간 바꿔 보기' 자동 계산, 1순위 시각 = CTA 시각
+5. CTA              : Time Shift 판정 성공일 때만 표시, 클릭 → '출발 시간 비교' 자동 계산, 1순위 시각 = CTA 시각
 6. stale            : 검색 뒤 날짜·시각·선호 모드를 바꾸면 이전 결과와 CTA 를 즉시 숨김 (실제 버그 회귀)
 7. 환승 inline      : 환승 구간 바로 아래 빠른 하차·예상 환승 + [자세히 보기], 자료 없으면 '미제공'
 8. 이벤트 통합      : 혼잡 변화 시뮬레이션 / 실제 승하차 데이터 두 subview 와 상호 이동, 시뮬레이션 고유 경고 유지 (D-118 이름)
@@ -40,7 +40,7 @@ pytestmark = pytest.mark.skipif(
     reason="앱 데이터 폴더 또는 기준값 파일 없음")
 
 PAGES = ["경로 추천", "혼잡 탐색", "이벤트 분석", "프로젝트 소개·검증"]
-VIEWS = [("경로 추천", "view_route", "경로"), ("경로 추천", "view_route", "시간 바꿔 보기"),
+VIEWS = [("경로 추천", "view_route", "경로"), ("경로 추천", "view_route", "출발 시간 비교"),
          ("혼잡 탐색", "view_explore", "역·노선별"), ("혼잡 탐색", "view_explore", "네트워크 지도"),
          ("이벤트 분석", "view_event", "혼잡 변화 시뮬레이션"), ("이벤트 분석", "view_event", "실제 승하차 데이터"),
          ("프로젝트 소개·검증", None, None)]
@@ -123,7 +123,7 @@ def test_sidebar_exactly_four_menus():
     _no_exc(at)
     assert [b.label for b in at.sidebar.button] == PAGES
     assert at.session_state["nav_page"] == "경로 추천"
-    assert any("과거 패턴 기반 기대값 · 실시간 정보 아님" in c.value for c in at.sidebar.caption)
+    assert any("실시간 혼잡도 정보가 아닙니다" in c.value for c in at.sidebar.caption)      # D-119 문구
 
 
 # ---------------------------------------------------------------- 3. 직접 진입 / 재실행
@@ -149,7 +149,7 @@ def test_legacy_menu_values(menu):
 
 
 def test_time_view_direct_entry_shows_form_not_auto():
-    at = _fresh("경로 추천", "view_route", "시간 바꿔 보기")
+    at = _fresh("경로 추천", "view_route", "출발 시간 비교")
     at.run()
     _no_exc(at)
     assert any(b.label == "비교하기" for b in at.button)
@@ -173,7 +173,7 @@ def test_od_state_persists_across_pages():
     assert H.screen_snapshot(at)["metrics"] == before          # 결과도 그대로 (다시 검색 불필요)
 
     # 같은 입력이 시간 비교 입력부에도 (직접 subview 전환, CTA 아님)
-    at.session_state["view_route"] = "시간 바꿔 보기"
+    at.session_state["view_route"] = "출발 시간 비교"
     at.session_state["ts_handoff"] = None
     at.run()
     _no_exc(at)
@@ -195,7 +195,7 @@ def test_cta_to_time_view(case, baseline):
     assert "%d분 %s" % (abs(shift), "일찍" if shift < 0 else "늦게") in msg
     cta[0].click().run()
     _no_exc(at)
-    assert at.session_state["view_route"] == "시간 바꿔 보기"
+    assert at.session_state["view_route"] == "출발 시간 비교"
     assert not any(b.label == "비교하기" for b in at.button)                 # 자동 계산
     assert dict((m.label, m.value) for m in at.metric)["판정"] == "시간 조정 효과 있음"
     top = at.dataframe[0].value
@@ -219,9 +219,10 @@ def test_no_cta_when_time_shift_fails(case, baseline):
 
 def test_structural_label_and_card_text():
     at = H.search(H.CASES[0])                    # 상봉→건대입구 08:00 = structural
-    w = " ".join(x.value for x in at.warning)
-    assert "**혼잡 회피 어려움** · 현재 탐색한 경로·시간 대안 범위에서는 뚜렷한 개선안을 찾지 못했습니다." in w
-    assert any("정해진 경로·시간 대안 범위에서 개선안이 발견되지 않은 이동" in c.value for c in at.caption)
+    md = " ".join(x.value for x in at.markdown)                      # D-119: 결론 카드 (HTML)
+    assert "현재 분석한 경로와 시간 범위에서는 뚜렷한 혼잡 개선 대안을 찾기 어려워요" in md
+    assert "진단 유형: 혼잡 회피 어려움" in md
+    assert "정해진 경로·시간 대안 범위에서 개선안이 발견되지 않은 이동" in md
 
 
 # ---------------------------------------------------------------- 6. stale (회귀)
@@ -240,16 +241,16 @@ def test_stale_after_input_change(what):
     _no_exc(at)
     assert not _cta(at), "조건이 바뀌었는데 CTA 가 남아 있음"
     assert not at.metric, "조건이 바뀌었는데 이전 결과 metric 이 남아 있음"
-    assert any("조건" in w.value and "경로 검색" in w.value for w in at.warning)
+    assert any("조건" in w.value and "추천 경로 찾기" in w.value for w in at.warning)
     # stale 상태에서 시간 비교로 가도 자동 계산하지 않는다
-    at.session_state["view_route"] = "시간 바꿔 보기"
+    at.session_state["view_route"] = "출발 시간 비교"
     at.run()
     _no_exc(at)
     assert any(b.label == "비교하기" for b in at.button) and not at.metric
     # 다시 검색하면 결과·CTA 복귀
     at.session_state["view_route"] = "경로"
     at.run()
-    [b for b in at.button if b.label == "경로 검색"][0].click().run()
+    [b for b in at.button if b.label == "추천 경로 찾기"][0].click().run()
     _no_exc(at)
     assert at.metric
 
@@ -320,7 +321,7 @@ def test_terminology_all_views():
     if (ROOT / "data" / "marts" / "v2" / "mobility_atlas_mart.parquet").exists():   # 지도 mart 가 있을 때만
         at = _fresh("혼잡 탐색", "view_explore", "네트워크 지도")
         at.run()
-        assert any(m.label == "혼잡 회피 어려움" for m in at.metric)
+        assert any("혼잡 회피 어려움" in m.value and "② 혼잡 이동 중" in m.value for m in at.markdown)
 
 
 def test_project_scope_matches_app():

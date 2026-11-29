@@ -155,9 +155,9 @@ def _search(at, o, d, date, hm, mode="calm"):
     at.date_input[0].set_value(dt.date.fromisoformat(date))
     h, m = map(int, hm.split(":"))
     at.time_input[0].set_value(dt.time(h, m))
-    [s for s in at.selectbox if s.label == "선호 모드"][0].set_value(mode)
+    at.selectbox(key="w_mode").set_value(mode)
     at.run()
-    [b for b in at.button if b.label == "경로 검색"][0].click()
+    [b for b in at.button if b.label == "추천 경로 찾기"][0].click()
     t0 = time.perf_counter()
     at.run()
     return time.perf_counter() - t0
