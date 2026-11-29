@@ -106,11 +106,12 @@ def test_65_set_value_keeps_comments_and_approve():
     text = (ROOT / "config" / "data_release.toml").read_text(encoding="utf-8")
     t2 = m.set_value(text, "operators.korail", "repo", "o/k")
     assert 'repo = "o/k"  # 비공개 저장소' in t2 and t2.count("\n") == text.count("\n")
-    t3 = m.approve_text(t2, ["GJ", "GC"], "D-121", "기관 회신 2026-12-01")
+    t3 = m.approve_text(t2, ["GJ", "GC"], "D-199", "기관 회신 2026-12-01")
     import tomllib
-    raw = tomllib.loads(t3)
+    before, raw = tomllib.loads(text), tomllib.loads(t3)
     assert raw["groups"]["GJ"]["status"] == "허용" and raw["groups"]["GC"]["evidence"] == "기관 회신 2026-12-01"
-    assert raw["groups"]["SB"]["status"] == "미리보기" and raw["groups"]["AR"]["decision"] == "D-120"
+    for g in ("SB", "AR"):                                                    # 고르지 않은 노선은 그대로 (승인 뒤에도 성립)
+        assert raw["groups"][g] == before["groups"][g]
     with pytest.raises(ValueError):
         m.set_value(text, "groups.ZZ", "status", "허용")
 
@@ -182,6 +183,9 @@ def test_app_preview_all_lines(monkeypatch):
         at.session_state["nav_page"] = "프로젝트 소개·검증"
         at.run()
         mds = " ".join(m.value for m in at.markdown)
-        assert mds.count(">검토용 미리보기<") == 4 and ">공개 보류<" not in mds
+        pub = DR.policy_groups(DR.load_policy())[0]                            # D-121a: 승인(허용)된 노선은 '공개 앱 이용 가능'
+        assert mds.count(">검토용 미리보기<") == 4 - len(pub)
+        assert mds.count(">공개 앱 이용 가능<") == len(pub) + 1                    # + 코레일 1호선(3-A) 칩
+        assert ">공개 보류<" not in mds
     finally:
         T._fresh_cache()

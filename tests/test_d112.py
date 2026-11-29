@@ -106,7 +106,8 @@ def test_mode_is_public_unless_explicit(tmp_path):
 def test_public_mode_ignores_local_file(tmp_path):
     (tmp_path / "data" / "marts" / "v2" / "korail_3b").mkdir(parents=True)
     (tmp_path / "data" / "marts" / "v2" / "korail_3b" / "stop_times.parquet").write_bytes(b"x")
-    src = DR.resolve_k3b(tmp_path, environ={}, policy_path=ROOT / "config" / "data_release.toml",
+    # D-121a: 실제 정책 파일은 승인(65 approve) 뒤 바뀌므로, 모든 노선이 꺼진 정책(없는 파일 = 빈 정책)으로 본다
+    src = DR.resolve_k3b(tmp_path, environ={}, policy_path=tmp_path / "no_policy.toml",
                          http_get=lambda *a: pytest.fail("요청하면 안 됨"))
     assert src.mode == "public" and src.groups == frozenset() and src.stop_times is None and src.requested == ()
     loc = DR.resolve_k3b(tmp_path, environ={DR.ENV_MODE: "local"})
