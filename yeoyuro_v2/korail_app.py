@@ -62,6 +62,11 @@ def norm_groups(include_3b) -> frozenset:
     return frozenset(include_3b) & ALL_3B
 K3B_LINE_NAMES = {"GJ": "경의중앙선", "GC": "경춘선", "SB": "수인분당선", "AR": "공항철도"}
 REFERENCE_TITLE = "참고 경로"
+# D-121 (사용자 결정, D-105 2절 개정): 앱에서는 공항철도 구간 경로도 열차 연결이 확인되면 확정 추천 후보로 본다.
+# 엔진(korail_engine)의 recommendation_status 표시는 그대로 두고, 이 층(ExtensionPlanner)에서만 고른다 —
+# 연구 재현용 평가 도구(53·54)는 ar_confirmed=False(기본, D-105 원래 규칙)로 예전 결과를 그대로 다시 만든다.
+AR_CONFIRMED_APP = True
+AR_REVISION_NOTE = " (2026-10-23 개정 반영 여부 미확인)"   # D-121: 확정 추천이 되어도 시각표 기준일 주의는 그대로
 AR_REFERENCE = ("공항철도 2025-12-29 시각표 기준 (2026-10-23 개정 반영 여부 미확인) — 열차 연결은 계산했지만 "
                 "현행 시각표로 확인한 확정 추천이 아닙니다.")
 SATURDAY_3B = "토요일은 경의중앙선·경춘선·수인분당선·공항철도 휴일 시각표 기준입니다."
@@ -69,28 +74,38 @@ CARD_TITLE = "광역철도 포함 경로 (소요시간 기준)"
 BADGE_UNKNOWN = "혼잡도 미확인"
 NO_COMFORT = ("혼잡도 정보가 확인되지 않은 광역철도 구간은 소요시간을 기준으로 안내하며, 해당 구간이 포함된 경로에 "
               "대해서는 쾌적성 평가를 제공하지 않습니다.")           # D-119b: 계산 기준 펼침의 혼잡도 안내
-NOT_IN_BASE = "선택한 역이 1~9호선 기본 검색 범위에 속하지 않아 광역철도 포함 경로를 안내합니다."   # D-119c
+NOT_IN_BASE_TITLE = "광역철도 이용이 필요한 경로입니다"                                            # D-121 (제목·설명 분리형)
+NOT_IN_BASE = "1~9호선만으로는 이동할 수 없어 광역철도를 포함한 경로를 안내합니다."
 OFF_CLEARED = "광역철도 확장을 끄면 이 역은 선택할 수 없습니다. 출발·도착역을 다시 골라 주세요."
 NONE_FOUND = "이 시각에 이용 가능한 광역철도 확장 경로를 확인하지 못했습니다."
 NO_BENEFIT = "광역철도를 이용해도 더 빠른 경로가 없습니다."
 NO_BENEFIT_WITH_REF = ("확정 추천할 수 있는 광역철도 경로 중에는 더 빠른 경로가 없습니다. "
                        "공항철도를 이용한 참고 경로는 아래에 따로 보여 드립니다.")
-BASIS_EXPECTED = ("첫 열차 대기시간을 제외하고, 열차 이동시간과 환승 이동·예상 대기시간을 합산한 값입니다. 환승 대기시간은 "
-                  "해당 시간대의 30분 단위 평균값을 적용하며, 1~9호선 추천 경로와 동일한 기준으로 계산합니다.")                                  # D-109 C4: 내부 기호(R4·E) 없이
-BASIS_TIMETABLE = ("입력한 출발 시각 이후 이용 가능한 열차를 운행 시각표와 열차번호를 기준으로 연결하여 산출한 도착 시각입니다. "
-                   "첫 열차 대기시간을 포함하므로 예상 소요시간을 바탕으로 계산한 도착 시각과 다를 수 있습니다.")
+BASIS_EXPECTED = ("첫 열차 대기시간을 제외한 예상 이동시간입니다. 환승 이동 및 대기시간을 포함하며, 환승 대기는 "
+                  "해당 시간대의 30분 단위 평균값을 적용합니다. 1~9호선 추천 경로와 동일한 기준으로 계산합니다.")   # D-121 사용자 문구                                  # D-109 C4: 내부 기호(R4·E) 없이
+BASIS_TIMETABLE = ("선택한 출발 시각 이후 이용 가능한 열차를 계획 운행 시각표에 따라 연결한 도착 시각입니다. "
+                   "첫 열차 대기시간을 포함하며, 예상 도착 시각과 다를 수 있습니다.")                          # D-121 사용자 문구
 BASIS_STATIC = "계획 운행 시각표를 기반으로 제공되는 정보이며, 실시간 열차 지연 및 운행 변경 사항은 반영하지 않습니다."   # D-109 C3: 날짜는 노선별 기준일 줄이 맡음
 # D-109 C2: 노선별 시각표 기준일 (1~9호선·코레일 1호선 = 서울교통공사 열차운행시각표 20260901, korail_line1.TT_FILE)
 BASE_TT_LABEL, BASE_TT_DATE = "1~9호선·코레일 1호선", "2026-09-01"
 TT_DATES_PREFIX = "시각표 기준일: "
 CALC_BASIS_TITLE = "계산 기준 및 안내"     # D-109 C5 → D-119c: 결과 하단 펼침과 같은 제목
-FIRST_WAIT_NOTE = "시각표 확인 도착은 첫 열차까지 기다림 %.1f분을 포함합니다."   # D-109 C6
+FIRST_WAIT_NOTE = "시각표 기준 도착은 첫 열차까지 기다림 %.1f분을 포함합니다."   # D-109 C6
 FIRST_WAIT_RIDES = "첫 열차까지 기다림 %.1f분 (예상 소요시간에는 넣지 않음)"          # D-109 C4
 # D-118 (UI-08): 확장 카드 metric 이름 — 1~9호선 카드 metric 과 겹치지 않게 (49·50 검사 도구가 이 이름으로 구분)
-EXT_METRIC_LABELS = ("광역 포함 예상 소요시간", "시각표 확인 도착", "1~9호선 최단 경로", "환승 횟수")   # D-119b: 환승 추가
-EXT_METRIC_LABELS_OLD = ("기대 소요", "시각표 확인 도착", "1~9호선만 이용 시")   # D-117 까지의 이름 (예전 보고서 비교용)
+# D-121: 사용자 요청으로 첫 칸 이름이 1~9호선 카드와 같은 '예상 소요시간'이 됨 → 검사 도구는 이름+도움말로 가른다 (is_ext_metric)
+EXT_METRIC_LABELS = ("예상 소요시간", "시각표 기준 도착", "1~9호선 최단 경로", "환승 횟수")
+EXT_METRIC_LABELS_OLD = ("기대 소요", "시각표 확인 도착", "1~9호선만 이용 시", "광역 포함 예상 소요시간")   # 예전 이름 (보고서 비교용)
+NO_BASE_HELP = "선택한 역이 1~9호선 기본 검색 범위에 속하지 않아 소요시간을 비교할 수 없습니다."         # D-121 사용자 문구
+
+
+def is_ext_metric(label: str, help_text: str = "") -> bool:
+    """확장 카드 metric 인지 (49·50 검사 도구용). 첫 칸은 1~9호선 카드와 이름이 같아 도움말(BASIS_EXPECTED)로 가른다."""
+    if label == EXT_METRIC_LABELS[0]:
+        return (help_text or "").strip() == BASIS_EXPECTED
+    return label in set(EXT_METRIC_LABELS[1:]) | set(EXT_METRIC_LABELS_OLD)
 BASELINE_HELP = ("같은 출발 시각에 1~9호선만 이용하는 **가장 빠른 경로**의 예상 소요시간(첫 열차 대기 제외)입니다. "
-                 "위 1~9호선 추천 경로(선택한 모드 기준)와 다를 수 있습니다. 아래 화살표 값 = 광역 포함 예상 소요시간 − 이 값.")
+                 "위 1~9호선 추천 경로(선택한 모드 기준)와 다를 수 있습니다. 아래 화살표 값 = 광역철도 포함 경로의 예상 소요시간 − 이 값.")
 COMPARE_NOTE = ("광역철도 포함 경로는 소요시간 중심으로 탐색한 대안입니다. 혼잡도 미확인 구간이 포함된 경우 "
                 "쾌적성을 직접 비교할 수 없습니다.")
 EXCLUDED_PREFIX = "계획 시각표상 탈 수 없어 확정 추천에서 뺀 경로: "               # D-109 C7
@@ -128,10 +143,10 @@ def timetable_date_items(c) -> list:
 def basis_markdown(c=None) -> str:
     """D-119b: 확장 카드 '계산 기준' 펼침 본문 (사용자 확정 구성). c = 확정 추천(또는 참고) 경로, 없으면 날짜 줄 생략."""
     parts = ["**예상 소요시간**  \n" + BASIS_EXPECTED,
-             "**시각표 확인 도착**  \n" + BASIS_TIMETABLE,
+             "**시각표 기준 도착**  \n" + BASIS_TIMETABLE,
              "**혼잡도 안내**  \n" + NO_COMFORT]
     items = timetable_date_items(c) if c is not None else []
-    dates = "".join("\n- %s: %s 기준" % (k, v) for k, v in items)
+    dates = "".join("\n- %s: %s 기준" % (k, v) + (AR_REVISION_NOTE if k == K3B_LINE_NAMES["AR"] else "") for k, v in items)
     parts.append("**시각표 및 데이터 기준**" + (dates + "\n\n" if dates else "  \n") + BASIS_STATIC)
     return "\n\n".join(parts).replace("1~9", "1\\~9")
 
@@ -426,13 +441,15 @@ class ExtensionPlanner:
     def __init__(self, root: Path, mod, sr, display: pd.DataFrame, day_type: str, query_date=None,
                  stop_times: pd.DataFrame | None = None, repo_root: Path | None = None, include_3b: bool = False,
                  router_kw: dict | None = None, keep_3a: bool = False, cand: str | None = None,
-                 k3b_stop_times: pd.DataFrame | None = None, k3b_local: bool = True):
+                 k3b_stop_times: pd.DataFrame | None = None, k3b_local: bool = True, ar_confirmed: bool = False):
         """router_kw: 3B-4 민감도(B5·B8·B12)용 KorailTDRouter 추가 인자 (b_factor·u_shift·zero_walk_margin·extra_margin·
         min_graph·k·k3b_stop_times). 앱은 넘기지 않는다 (기본 동작 불변).
         keep_3a: D-110 V5 — 3-A 켬 계산기(3-B 끔)의 후보를 더해 같은 3-B 켬 평가기·검증기로 다시 평가 (기본 꺼짐).
         cand: D-111 후보 탐색 설정 "v0"·"v4" (None = DEFAULT_CAND). 3-B 켬일 때만 쓰이고, router_kw 가 같은 키를 주면 router_kw 가 이긴다.
         include_3b: True(3-B 전부)·False·노선 집합 (D-112a). k3b_stop_times: 받은 정차표(공개 모드).
-        k3b_local=False 이면 로컬 3-B 파일을 절대 읽지 않는다 — 정차표가 없으면 3-B 를 끈다 (D-112 fail-closed)."""
+        k3b_local=False 이면 로컬 3-B 파일을 절대 읽지 않는다 — 정차표가 없으면 3-B 를 끈다 (D-112 fail-closed).
+        ar_confirmed: D-121 — True 면 공항철도 구간 경로를 '참고 경로'가 아니라 확정 추천 후보로 본다 (앱은 True).
+        기본 False = D-105 2절 원래 규칙 (연구 평가 도구·예전 테스트 재현)."""
         from yeoyuro_v2 import korail_engine as KE
         T = _T()
         kw = dict(policy="step", multi_bin=True, query_date=None if query_date is None else str(query_date))
@@ -459,6 +476,7 @@ class ExtensionPlanner:
         self.on = KE.KorailTDRouter(root, mod, sr, display, day_type, include_korail=True,   # k = 기본 10
                                     include_3b=self.include_3b, **kw, **rk)
         self.keep_3a = bool(keep_3a)
+        self.ar_confirmed = bool(ar_confirmed)
         self._ctor = (root, mod, sr, display, day_type, kw)
         self._r3a = None
         self.off = td.TDRouter(root, mod, sr, display, day_type, k=5, **kw)                      # 앱 대안 카드와 같은 설정
@@ -527,7 +545,7 @@ class ExtensionPlanner:
             lines_3b=tuple(getattr(q, "lines_3b", ()) or ()),
             timetable_valid_from=dict(getattr(q, "timetable_valid_from", {}) or {}),
             freshness_status=getattr(q, "freshness_status", "") or "",
-            recommendation_status=getattr(q, "recommendation_status", "") or "")
+            recommendation_status=("" if self.ar_confirmed else (getattr(q, "recommendation_status", "") or "")))
 
     def router_3a(self):
         """D-110 V5: 3-A 켬 계산기 (include_korail=True, include_3b=False). 처음 부를 때 만든다."""
@@ -571,7 +589,7 @@ class ExtensionPlanner:
             v = self._view(q, ev, m)
             if v.status != CONNECT_OK:
                 excluded_train[v.reason or v.status] += 1
-            elif v.is_reference:                         # 공항철도: 확정 추천 아님 (D-105 2절)
+            elif v.is_reference:                         # 공항철도: 확정 추천 아님 (D-105 2절, ar_confirmed=False 일 때만)
                 if reference is None and best is None:
                     reference = self._view(q, ev, m, with_congestion=True)
             elif best is None:

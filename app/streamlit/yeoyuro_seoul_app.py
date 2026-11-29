@@ -224,6 +224,11 @@ st.markdown(f"""
   .yc-row {{ display:flex; justify-content:space-between; gap:8px; font-size:0.88rem; color:{TEXT}; padding:3px 0; }}
   .yc-row span:first-child {{ color:{MUTED}; }}
   .yc-hr {{ border-top:1px solid {BORDER}; margin:10px 0 8px; }}
+  .yc-note {{ display:flex; gap:10px; align-items:flex-start; background:#EEF3F9; border:1px solid #D5DFEB;
+              border-radius:10px; padding:12px 16px; margin:4px 0 12px; }}
+  .yc-note-i {{ color:{PRIMARY}; line-height:1.4; }}
+  .yc-note-t {{ color:{TEXT}; font-size:1.02rem; font-weight:500; line-height:1.4; }}
+  .yc-note-b {{ color:{MUTED}; font-size:0.88rem; margin-top:4px; line-height:1.5; }}
   .yc-verdict {{ border-radius:12px; padding:14px 16px; margin:6px 0 12px; border:1px solid; }}
   .yc-verdict .h {{ font-weight:800; font-size:1.05rem; }}
   .yc-verdict .b {{ margin-top:4px; font-size:0.92rem; color:{TEXT}; }}
@@ -738,7 +743,8 @@ def get_ext_planner(day_type: str, query_date: str, include_3b: bool = False):
     src = _k3b_source()
     return _KA.ExtensionPlanner(DATA_ROOT, mod, sr, load_mart("station_display_master", "data/master"),
                                 day_type, query_date=query_date, repo_root=ROOT, include_3b=include_3b,
-                                k3b_stop_times=src.stop_times, k3b_local=(src.mode == "local"))
+                                k3b_stop_times=src.stop_times, k3b_local=(src.mode == "local"),
+                                ar_confirmed=_KA.AR_CONFIRMED_APP)                         # D-121
 
 
 @st.cache_data(show_spinner=False)
@@ -859,7 +865,7 @@ def _route_lines_text(ev) -> str:
 def render_ext_compare(base_ev, b, mode_label: str):
     """D-118 (UI-08): 1~9호선 추천 경로 vs 광역철도 포함 경로 핵심 비교. 값은 두 엔진 결과 그대로 (빼서 만든 값 없음).
 
-    예상 소요시간·예상 도착(기대값)은 두 경로가 같은 정의. 시각표 확인 도착은 광역 경로만 (계획 시각표의 개별 열차).
+    예상 소요시간·예상 도착(기대값)은 두 경로가 같은 정의. 시각표 기준 도착은 광역 경로만 (계획 시각표의 개별 열차).
     """
     ts = _UT.time_summary(base_ev)
     unknown = any(lg.korail for lg in b.legs)
@@ -870,7 +876,7 @@ def render_ext_compare(base_ev, b, mode_label: str):
         ["추천 기준", "%s 모드 추천" % mode_label, "소요시간 (계획 시각표로 열차 연결 확인)"],
         [_UT.TERM_TIME + " (첫 대기 제외)", "%.0f분" % base_ev["actual_time_min"], "%.0f분" % b.expected_min],
         [_UT.TERM_ARRIVE + " (기대값)", ts["arrive"] if ts else "-", b.expected_arrive or "-"],
-        ["시각표 확인 도착 (개별 열차)", "- (기대값으로만 계산)", b.train_arrive or "-"],
+        ["시각표 기준 도착 (개별 열차)", "- (기대값으로만 계산)", b.train_arrive or "-"],
         ["이용 노선", _route_lines_text(base_ev), " → ".join(dict.fromkeys(line_label(lg.line) for lg in b.legs))],
         ["환승", "%d회" % base_ev["transfer_count"], "%d회" % b.transfers],
         ["혼잡도", "최대 %.0f%%" % (base_ev["max_congestion"] or 0), ext_cong],
@@ -915,14 +921,14 @@ def render_extension(plan, searched: bool, base_ev=None):
                 render_ext_compare(base_ev, b, MODE_LABEL.get(st.session_state.get("q_mode"), "선택한"))
             L_EXP, L_TT, L_BASE, L_TR = _KA.EXT_METRIC_LABELS
             c1, c2, c3, c4 = st.columns(4)
-            c1.metric(L_EXP, "%.0f분" % b.expected_min, help=_KA.BASIS_EXPECTED)
+            c1.metric(L_EXP, "%.0f분" % b.expected_min, help=_KA.BASIS_EXPECTED)    # D-121: 이름 '예상 소요시간'
             c2.metric(L_TT, b.train_arrive or "-", help=_KA.BASIS_TIMETABLE)
             if plan.baseline_min is not None:
                 c3.metric(L_BASE, "%.0f분" % plan.baseline_min,
                           delta="%+.0f분" % (b.expected_min - plan.baseline_min), delta_color="inverse",
                           help=_KA.BASELINE_HELP)
             else:
-                c3.metric(L_BASE, "해당 없음", help="코레일 전용 역이라 1~9호선만으로는 갈 수 없습니다.")
+                c3.metric(L_BASE, "해당 없음", help=_KA.NO_BASE_HELP)
             c4.metric(L_TR, "%d회" % b.transfers)
             # D-119b: '✅ 계획 시각표로 전체 연결 확인' 줄 대신 환승은 위 KPI 로, 노선 → 열차번호 순서로 바로 보인다.
             #         확정 추천 블록 표시(yc-ext-best)는 53 B13 검사가 이 블록을 찾는 데 쓴다.
@@ -1221,10 +1227,32 @@ def _reset_all():
         st.session_state[k] = None
 
 
-def _cong_bands(fig):
-    """D-119c: 경로 추천 구간 그래프와 같은 옅은 색 띠 (80% 미만 초록 · 80~130% 주황 · 130% 이상 빨강). 데이터는 그대로."""
+CONG_AXIS_MAX = 200                                       # D-121: 혼잡도 그래프 세로축 기본 0~200%
+
+
+def note_card(title: str, body: str) -> str:
+    """D-121: 제목·설명 분리형 안내 (연한 파랑 바탕, 정보 아이콘). 글자는 HTML 이스케이프."""
+    import html as _h
+    return ("<div class='yc-note'><span class='yc-note-i'>%s</span><div><div class='yc-note-t'>%s</div>"
+            "<div class='yc-note-b'>%s</div></div></div>" % (_icon("info"), _h.escape(title), _h.escape(body)))
+
+
+def _cong_axis_max(vmax, head: float = 1.08) -> float:
+    """세로축 위 끝: 기본 200%. 자료가 200% 를 넘으면 잘리지 않게 그 값까지 늘린다 (10% 단위)."""
+    try:
+        v = float(vmax)
+    except (TypeError, ValueError):
+        return CONG_AXIS_MAX
+    if v != v:
+        return CONG_AXIS_MAX
+    return float(max(CONG_AXIS_MAX, int(np.ceil(v * head / 10.0)) * 10))
+
+
+def _cong_bands(fig, top: float = CONG_AXIS_MAX):
+    """D-119c: 경로 추천 구간 그래프와 같은 옅은 색 띠 (80% 미만 초록 · 80~130% 주황 · 130% 이상 빨강). 데이터는 그대로.
+    D-121: 띠는 세로축 위 끝(top, 기본 200%)까지만 — 예전 400% 띠가 축을 400% 까지 늘리던 문제."""
     for y0, y1, col in ((0, 80, "rgba(46,125,91,0.06)"), (80, 130, "rgba(168,107,18,0.07)"),
-                        (130, 400, "rgba(185,74,72,0.07)")):
+                        (130, top, "rgba(185,74,72,0.07)")):
         fig.add_hrect(y0=y0, y1=y1, fillcolor=col, line_width=0, layer="below")
 
 
@@ -1241,14 +1269,15 @@ def congestion_line_chart(piv: pd.DataFrame, height: int = 300):
         fig.add_trace(go.Scatter(x=list(piv.index), y=piv[c], mode="lines",
                                  name=str(c), line=dict(width=2.4,
                                                         color=palette[i % len(palette)])))
-    _cong_bands(fig)
+    top = _cong_axis_max(np.nanmax(piv.to_numpy(dtype=float)) if piv.size else None)
+    _cong_bands(fig, top)
     fig.update_layout(
         height=height, margin=dict(l=8, r=8, t=8, b=8),
         plot_bgcolor="#FFFFFF", paper_bgcolor="#FFFFFF",
         legend=dict(orientation="h", yanchor="bottom", y=1.0, x=0),
         xaxis=dict(fixedrange=True, tickangle=-45, gridcolor="#EEF0F2"),
         yaxis=dict(fixedrange=True, title="예상 혼잡도(%)", gridcolor="#EEF0F2",
-                   rangemode="tozero"),
+                   range=[0, top]),
         dragmode=False)
     st.plotly_chart(fig, width="stretch", config={"displayModeBar": False,
                                                   "scrollZoom": False})
@@ -1767,7 +1796,7 @@ def route_card(title, ev, o, d_, note=None, tone="normal",
         c[3].metric(_UT.TERM_TRANSFER, "%d회" % ev["transfer_count"])
         if ev.get("exposure_100_min") is not None:
             c[4].metric(_UT.TERM_EXP100, "%.0f분" % ev["exposure_100_min"],
-                        help=_UT.EXP100_HELP % ev.get("exposure_100_min_p90", 0))
+                        help=_UT.exp100_help(ev.get("exposure_100_min_p90")))
         else:
             c[4].metric("혼잡 주의 구간", "%d개" % ev.get("p95_exposure_count", 0))
         if ts is not None:
@@ -2028,7 +2057,7 @@ def page_route():
         return
 
     if ko_only:                                          # 코레일 전용 역: 확장 카드만 (A5)
-        st.info(_KA.NOT_IN_BASE)
+        st.markdown(note_card(_KA.NOT_IN_BASE_TITLE, _KA.NOT_IN_BASE), unsafe_allow_html=True)   # D-121 제목·설명 분리형
         render_extension(_ext_current(), searched=st.session_state.get("ext_query") is not None)
         return
     result = st.session_state.get("route_result")
@@ -2316,6 +2345,7 @@ _ICON = {  # 라인 아이콘 (stroke = currentColor)
     "shuffle": "<path d='M4 7h3l10 10h3M4 17h3l3-3M14 10l3-3h3M18 4l2 3-2 3M18 14l2 3-2 3'/>",
     "check": "<circle cx='12' cy='12' r='9'/><path d='M8 12.5l2.7 2.7L16 10'/>",
     "alert": "<circle cx='12' cy='12' r='9'/><path d='M12 7.5v5.5M12 16.3v.2'/>",
+    "info": "<circle cx='12' cy='12' r='9'/><path d='M12 11v5.5M12 7.7v.2'/>",
 }
 
 
@@ -2483,7 +2513,7 @@ def route_kpi_card(title, ev, o, d_):
         c[3].metric(_UT.TERM_TRANSFER, "%d회" % ev["transfer_count"])
         if ev.get("exposure_100_min") is not None:
             c[4].metric(_UT.TERM_EXP100, "%.0f분" % ev["exposure_100_min"],
-                        help=_UT.EXP100_HELP % ev.get("exposure_100_min_p90", 0))
+                        help=_UT.exp100_help(ev.get("exposure_100_min_p90")))
         else:
             c[4].metric("혼잡 주의 구간", "%d개" % ev.get("p95_exposure_count", 0))
 
@@ -3084,7 +3114,6 @@ def show_station_info(station_key: str):
 
 
 def page_congestion():
-    st.caption("역·노선별로 시간대에 따라 예상 혼잡도가 어떻게 변하는지 봅니다.")
     tab_st, tab_line = st.tabs(["역별 혼잡도", "노선별 혼잡도"])
     with tab_st:
         page_congestion_station()
@@ -3323,7 +3352,8 @@ def page_congestion_line():
             fig.add_hline(y=y, line_dash="dot", line_color=cl, opacity=0.55,
                           annotation_text=t, annotation_position="top left",
                           annotation_font_size=10)
-    _cong_bands(fig)
+    ytop = _cong_axis_max(d["congestion_median"].max(), head=1.15)   # 최고점 이름표 자리
+    _cong_bands(fig, ytop)
     imax = int(d.reset_index(drop=True)["congestion_median"].idxmax())
     fig.add_trace(go.Scatter(x=[imax], y=[top["congestion_median"]], mode="markers+text",
                              marker=dict(size=13, color=BAD, line=dict(color="#FFFFFF", width=2)),
@@ -3337,7 +3367,7 @@ def page_congestion_line():
                    tickmode="array", tickvals=list(range(len(d))),
                    ticktext=d["표시역명"].tolist()),
         yaxis=dict(fixedrange=True, title="예상 혼잡도(%)",
-                   gridcolor="#EEF0F2", rangemode="tozero"))
+                   gridcolor="#EEF0F2", range=[0, ytop]))
     st.plotly_chart(fig, width="stretch",
                     config={"displayModeBar": False, "scrollZoom": False})
 
@@ -3445,7 +3475,7 @@ H3_TOP10_SHARE, H3_PERM_MEAN = 87.5, 23.8
 # docs/v2/d116_verdict.md: 53 광역 확장 평가(3-B 켬 계산기, cand v4, 작업자 8개 동시), plan 1회 p95 — 같은 PC 연달아 1회 측정
 P95_V1, P95_FAST = 2.364, 1.672
 # 자동 테스트 수 = 이 패치(D-119b)를 적용한 뒤 사용자 PC 전체 pytest 결과 (패치 스크립트의 기대값과 같은 값)
-TEST_COUNT, TEST_AT = 636, "D-120"
+TEST_COUNT, TEST_AT = 651, "D-121"
 
 
 def _sec(title, sub=""):
@@ -3874,7 +3904,7 @@ def page_map_editor():
 
 # --------------------------------------------------------------------------
 PAGE_CAPTION = {"경로 추천": "",                       # D-119a: 사용자 요청으로 뺌
-                "혼잡 탐색": "역·노선별 시간대 혼잡과, 네트워크 전체에서 혼잡을 피할 수 있는 곳을 봅니다.",
+                "혼잡 탐색": "역·노선별 시간대별 예상 혼잡도와 전체 철도망의 혼잡 회피 가능성을 확인할 수 있습니다.",
                 "이벤트 분석": "과거 이벤트 날의 실제 승하차 기록과, 그 기록을 근거로 만든 가정 기반 혼잡 변화 시뮬레이션을 봅니다.",
                 "프로젝트 소개·검증": "데이터·방법론·검증 결과·한계 (면접관·심사위원·개발자용)."}
 

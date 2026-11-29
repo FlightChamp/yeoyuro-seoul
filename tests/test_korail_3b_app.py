@@ -94,7 +94,8 @@ def test_planner_3b_routes(planner3b):
 
 @need_3b
 def test_airport_is_reference_not_confirmed(planner3b):
-    """B13: 공항철도 구간 경로는 확정 추천(best)이 되지 않고 '참고 경로' 로만."""
+    """B13: 공항철도 구간 경로는 확정 추천(best)이 되지 않고 '참고 경로' 로만.
+    D-121 뒤: 이 규칙은 ar_confirmed=False(연구 재현·평가 도구 기본값)에서 그대로. 앱은 test_d121 참고."""
     sd = KA.service_day("2026-10-14", "08:00")
     p = planner3b.plan("김포공항", "서울역", sd)
     assert p.reference is not None and p.reference.is_reference
@@ -170,12 +171,14 @@ def test_app_on_3b_route_and_reference():
     assert not at.exception
     caps = " ".join(c.value for c in at.caption)
     mds = " ".join(m.value for m in at.markdown)
-    assert any(KA.NOT_IN_BASE in i.value for i in at.info)
+    assert KA.NOT_IN_BASE in mds and KA.NOT_IN_BASE_TITLE in mds and "yc-note" in mds   # D-121 제목·설명 분리형
     assert "**시각표 및 데이터 기준**" in mds and "yc-ext-best" in mds and KA.BADGE_UNKNOWN in mds   # D-119b: 기준일은 계산 기준 펼침, ✅ 줄 대신 노선 블록
     _search(at, "김포공항", "서울역", dt.date(2026, 10, 14), "08:00")
     assert not at.exception
     caps = " ".join(c.value for c in at.caption)
     mds = " ".join(m.value for m in at.markdown)
-    assert KA.REFERENCE_TITLE in mds and KA.AR_REFERENCE in caps            # 공항철도 = 참고 경로 문구
+    # D-121: 앱에서는 공항철도 경로가 확정 추천 (참고 경로 문구 없음), 시각표 기준일 주의는 계산 기준에
+    assert KA.REFERENCE_TITLE not in mds and KA.AR_REFERENCE not in caps
+    assert "yc-ext-best" in mds and "공항철도" in mds and KA.AR_REVISION_NOTE.strip() in mds
     _search(at, "왕십리", "야탑", dt.date(2026, 10, 17), "14:00")            # 토요일
     assert KA.SATURDAY_3B in " ".join(c.value for c in at.caption)

@@ -269,8 +269,8 @@ def run_app_checks() -> dict:
         _search(b, o, d, date, hm, mode) if not KA.is_korail_only(o, disp) and not KA.is_korail_only(d, disp) else None
         mds = " ".join(m.value for m in a.markdown)
         caps = (" ".join(c.value for c in a.caption) + " " + mds).replace("\\~", "~")   # D-119b: 기준 문구는 펼침 markdown
-        ext_labels = set(KA.EXT_METRIC_LABELS) | set(KA.EXT_METRIC_LABELS_OLD)   # D-118 이름 + 예전 이름
-        base_on = [m for m in [(m.label, m.value, m.delta or "") for m in a.metric] if m[0] not in ext_labels]
+        # D-121: 확장 카드 첫 칸 이름이 1~9호선 카드와 같아져 이름+도움말로 가른다
+        base_on = [(m.label, m.value, m.delta or "") for m in a.metric if not KA.is_ext_metric(m.label, m.proto.help)]
         base_off = [(m.label, m.value, m.delta or "") for m in b.metric]
         R.setdefault("W6_W7", []).append({
             "case": f"{o}→{d} {date} {hm}", "search_sec": round(sec, 2),
@@ -278,7 +278,7 @@ def run_app_checks() -> dict:
                       "시각표 고정": KA.BASIS_STATIC in caps, "운행일": "운행일 기준:" in caps,
                       "혼잡도 미확인": KA.BADGE_UNKNOWN in mds, "쾌적 판정 안 함": KA.NO_COMFORT in caps,
                       "확인 못함": any(KA.NONE_FOUND in w.value for w in a.warning),
-                      "1~9호선 대상 아님": any(KA.NOT_IN_BASE in i.value for i in a.info)},
+                      "1~9호선 대상 아님": KA.NOT_IN_BASE in mds},                     # D-121: 제목·설명 분리형 카드
             "base_card_same_as_off": base_on == base_off,
             "exceptions": [e.value[:200] for e in a.exception] + [e.value[:200] for e in b.exception]})
     return R

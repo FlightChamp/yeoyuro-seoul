@@ -72,7 +72,7 @@ def test_swap_sidebar_and_aliases():
 def test_basis_markdown_structure():
     from types import SimpleNamespace as NS
     md = KA.basis_markdown(NS(legs=[NS(line="5"), NS(line="GJ")], timetable_valid_from={"GJ": "2026-09-01"}))
-    for h in ("**예상 소요시간**", "**시각표 확인 도착**", "**혼잡도 안내**", "**시각표 및 데이터 기준**"):
+    for h in ("**예상 소요시간**", "**시각표 기준 도착**", "**혼잡도 안내**", "**시각표 및 데이터 기준**"):
         assert h in md
     assert "- 1\\~9호선·코레일 1호선: 2026.09.01 기준" in md and "- 경의중앙선: 2026.09.01 기준" in md
     assert md.rstrip().endswith(KA.BASIS_STATIC)

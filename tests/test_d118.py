@@ -202,13 +202,13 @@ def test_extension_compare_table():
     if not tabs:
         pytest.skip("이 조건에서 광역 확정 추천 없음")
     t = tabs[0].set_index("항목")
-    met = {}
-    for m in at.metric:                                          # 같은 이름이면 처음 것 (위쪽 추천 경로 카드)
-        met.setdefault(m.label, m.value)
+    met, ext = {}, {}
+    for m in at.metric:                                          # D-121: 확장 칸은 이름+도움말로 가름 (첫 칸 이름이 같음)
+        (ext if KA.is_ext_metric(m.label, m.proto.help) else met).setdefault(m.label, m.value)
     assert t.loc["예상 소요시간 (첫 대기 제외)", "1~9호선 추천 경로"] == met[UT.TERM_TIME]
-    assert t.loc["예상 소요시간 (첫 대기 제외)", "광역철도 포함 경로"] == met[KA.EXT_METRIC_LABELS[0]]
-    assert t.loc["시각표 확인 도착 (개별 열차)", "광역철도 포함 경로"] == met[KA.EXT_METRIC_LABELS[1]]
-    assert KA.EXT_METRIC_LABELS[2] in met
+    assert t.loc["예상 소요시간 (첫 대기 제외)", "광역철도 포함 경로"] == ext[KA.EXT_METRIC_LABELS[0]]
+    assert t.loc["시각표 기준 도착 (개별 열차)", "광역철도 포함 경로"] == ext[KA.EXT_METRIC_LABELS[1]]
+    assert KA.EXT_METRIC_LABELS[2] in ext
     caps = " ".join(c.value for c in at.caption)
     assert KA.COMPARE_NOTE in caps                                  # 상세 펼침 안 비교 표 설명은 유지
     st.cache_resource.clear()

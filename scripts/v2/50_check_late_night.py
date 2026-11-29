@@ -257,9 +257,9 @@ def run_t7(dry) -> dict:
             on.toggle(key="ext_on").set_value(True)
             on.run()
             m49._search(on, *c)
-            ext = set(KA.EXT_METRIC_LABELS) | set(KA.EXT_METRIC_LABELS_OLD)   # D-118 이름 + 예전 이름
             mb = [(m.label, m.value, m.delta or "") for m in b.metric]
-            mo = [(m.label, m.value, m.delta or "") for m in on.metric if m.label not in ext]
+            mo = [(m.label, m.value, m.delta or "") for m in on.metric
+                  if not KA.is_ext_metric(m.label, m.proto.help)]                    # D-121: 이름+도움말로 가름
             out["late"].append({"case": " ".join(c),
                                 "before_metrics": [(m.label, m.value) for m in a.metric][:4],
                                 "after_metrics": mb[:4],

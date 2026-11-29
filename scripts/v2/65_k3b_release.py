@@ -8,7 +8,8 @@ D-120: 이용허락 확인 전이라도, 사용자가 **비공개 검토 배포*
     python scripts/v2/65_k3b_release.py status
         정책 파일 상태와 '공개 배포 / 비공개 검토 배포'에서 각각 켜질 노선을 보여 준다 (네트워크·업로드 없음).
 
-    python scripts/v2/65_k3b_release.py prepare --korail-repo 소유자/이름 --arex-repo 소유자/이름
+    python scripts/v2/65_k3b_release.py prepare --korail-repo 소유자/이름 --arex-repo 소유자/이름 [--create]
+        --create (D-121): GitHub CLI(gh)가 로그인돼 있으면 없는 저장소를 **비공개로** 만든다 (있으면 그대로 씀).
         1) 두 저장소가 GitHub 에서 **공개로 보이지 않는지** 확인 (공개면 멈춤)
         2) 로컬 정차표를 운영사별로 나눔 (57 과 같은 방법, data/private/ — git 무시)
         3) 운영사별 비공개 저장소에 그 운영사 파일만 올림 (코레일·공항철도 물리적 분리)
@@ -146,12 +147,40 @@ def _push_package(op: str, repo: str, src: Path) -> bool:
     return True
 
 
+def gh_ensure_private(repo: str, run=None) -> str:
+    """D-121: gh 로 저장소를 확인·생성. 'exists-private' | 'exists-public' | 'created' | 'no-gh' | 'failed'."""
+    run = run or (lambda args: subprocess.run(args, capture_output=True, text=True))
+    try:
+        r = run(["gh", "repo", "view", repo, "--json", "visibility", "-q", ".visibility"])
+    except FileNotFoundError:
+        return "no-gh"
+    if r.returncode == 0:
+        return "exists-public" if r.stdout.strip().upper() == "PUBLIC" else "exists-private"
+    try:
+        r = run(["gh", "repo", "create", repo, "--private", "--description", "여유로 서울 3-B 정차표 (비공개, D-120)"])
+    except FileNotFoundError:
+        return "no-gh"
+    return "created" if r.returncode == 0 else "failed"
+
+
 def cmd_prepare(a) -> int:
     for op, repo in (("korail", a.korail_repo), ("arex", a.arex_repo)):
         if not REPO_RE.match(repo or ""):
             print(f"✖ --{op}-repo 는 '소유자/이름' 모양이어야 합니다"); return 2
     if a.korail_repo.lower() == a.arex_repo.lower():
         print("✖ 코레일과 공항철도는 서로 다른 저장소여야 합니다 (물리적 분리)"); return 2
+    if getattr(a, "create", False):
+        print("[0] 비공개 저장소 확인·생성 (gh)")
+        for repo in (a.korail_repo, a.arex_repo):
+            r = gh_ensure_private(repo) if shutil.which("gh") else "no-gh"
+            print(f"  {repo}: " + {"exists-private": "이미 있음 (비공개)", "created": "비공개로 새로 만듦",
+                                    "exists-public": "⚠ 공개 저장소로 이미 있음", "failed": "만들지 못함",
+                                    "no-gh": "gh 가 없음"}[r])
+            if r == "exists-public":
+                print("✖ 공개 저장소에는 올리지 않습니다. GitHub 에서 Private 으로 바꾼 뒤 다시 실행하세요."); return 3
+            if r in ("no-gh", "failed"):
+                print("✖ GitHub 웹에서 README 없이 빈 Private 저장소를 만들거나, GitHub CLI 설치 뒤 'gh auth login' 을 하고"
+                      " 다시 실행하세요 (https://cli.github.com)."); return 3
     print("[1] 저장소 공개 여부 (토큰 없이 확인 — 비공개면 '보이지 않음'이 정상)")
     for repo in (a.korail_repo, a.arex_repo):
         v = repo_visibility(repo)
@@ -259,6 +288,7 @@ def main() -> int:
     p.add_argument("--korail-repo", required=True)
     p.add_argument("--arex-repo", required=True)
     p.add_argument("--no-push", action="store_true")
+    p.add_argument("--create", action="store_true", help="gh 로 없는 저장소를 비공개로 만듦 (D-121)")
     q = sub.add_parser("approve")
     q.add_argument("--groups", required=True)
     q.add_argument("--decision", required=True)
