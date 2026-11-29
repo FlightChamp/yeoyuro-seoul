@@ -100,8 +100,8 @@ class EdgeTrace:
 
 
 # D-117 (G1): 첫 승차 대기만큼 시각을 진행할지. 비용(R4: actual·체감)에는 넣지 않는다.
-# 환경 변수 YEOYURO_FIRST_WAIT_CLOCK = "1" 켬 / "0" 끔. 측정(D-117) 동안 기본 끔.
-FIRST_WAIT_CLOCK = os.environ.get("YEOYURO_FIRST_WAIT_CLOCK", "0") == "1"
+# 환경 변수 YEOYURO_FIRST_WAIT_CLOCK = "1" 켬 / "0" 끔. D-117b 채택 → 기본 켬 (측정 동안은 끔이었음).
+FIRST_WAIT_CLOCK = os.environ.get("YEOYURO_FIRST_WAIT_CLOCK", "1") == "1"
 
 
 def g1_name(name: str) -> str:

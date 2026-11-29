@@ -334,10 +334,18 @@ def round1(df: pd.DataFrame) -> pd.DataFrame:
 # --------------------------------------------------------------------------
 # 로더
 # --------------------------------------------------------------------------
+G1_MARTS = ("od_shiftability_mart", "mobility_atlas_mart", "event_scenario_mart", "line9_shiftability_mart")
+
+
 @st.cache_data(show_spinner=False)
 def load_mart(name: str, sub: str = "data/marts", stamp: float = 0.0):
     """앱 데이터 폴더(1~9호선)를 먼저, 없으면 기존 data/ 를 읽는다.
-    stamp: 캐시 구분용 파일 시각. (이름이 '_' 로 시작하면 Streamlit 이 캐시 구분에 쓰지 않으므로 밑줄 없이 둔다)"""
+    stamp: 캐시 구분용 파일 시각. (이름이 '_' 로 시작하면 Streamlit 이 캐시 구분에 쓰지 않으므로 밑줄 없이 둔다)
+    D-117b: G1 켬(기본)이면 v2 결과 mart 는 `_g1` 판을 읽는다 (G1 수정 전 판은 끔일 때)."""
+    if sub == "data/marts/v2" and name in G1_MARTS:
+        from yeoyuro_v2.time_dependent import FIRST_WAIT_CLOCK
+        if FIRST_WAIT_CLOCK:
+            name = name + "_g1"
     for base in dict.fromkeys((DATA_ROOT / sub, ROOT / sub)):
         for ext in (".parquet", ".csv.gz", ".csv"):
             p = base / (name + ext)

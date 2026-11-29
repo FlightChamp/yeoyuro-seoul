@@ -1,7 +1,7 @@
 """
 tests/test_d117.py — D-117 (G1) 정확성 검사 K1 (사전 등록 4절)
 
-- 끔(기본): 지금과 같음 — clock_wait 0, 결과 그대로
+- 끔: 지금과 같음 — clock_wait 0, 결과 그대로 (D-117b 부터 기본은 켬)
 - 켬: 첫 구간 시작 = 출발 + 첫 대기, actual = 도착 − 출발 − 첫 대기, 구성 합 = actual, trace 끝 = 도착
 - 고정 정책(시각과 무관한 계산)에서는 켬·끔의 actual·체감이 같고 도착만 첫 대기만큼 늦다 → 비용에 첫 대기 없음 (R4)
 - include_initial_wait=True 는 켬·끔 같음
@@ -50,16 +50,21 @@ def _path(ctx, rs, o, d):
     return res["fastest"]["path"]
 
 
-def test_default_off_and_names():
-    assert td.FIRST_WAIT_CLOCK is False                         # D-117 측정 동안 기본 끔
-    assert td.g1_name("od_shiftability_mart.parquet") == "od_shiftability_mart.parquet"
-    assert td.g1_tag() == ""
+def test_default_on_and_names():
+    """D-117b: 기본 켬 (환경 변수 YEOYURO_FIRST_WAIT_CLOCK=0 이면 끔). D-117a 때는 기본 끔이었다."""
+    import os
+    want = os.environ.get("YEOYURO_FIRST_WAIT_CLOCK", "1") == "1"
+    assert td.FIRST_WAIT_CLOCK is want
     old = td.FIRST_WAIT_CLOCK
     try:
+        td.FIRST_WAIT_CLOCK = False
+        assert td.g1_name("od_shiftability_mart.parquet") == "od_shiftability_mart.parquet"
+        assert td.g1_tag() == ""
         td.FIRST_WAIT_CLOCK = True
         assert td.g1_name("od_shiftability_mart.parquet") == "od_shiftability_mart_g1.parquet"
         assert td.g1_name("od_shiftability_evidence.pkl.gz") == "od_shiftability_evidence_g1.pkl.gz"
         assert td.g1_name("robustness_report.md") == "robustness_report_g1.md"
+        assert td.g1_name("app_baseline.json") == "app_baseline_g1.json"
         assert td.g1_name("x") == "x_g1"
         assert td.g1_tag() == "_g1"
     finally:
@@ -115,17 +120,24 @@ def test_include_initial_wait_same(ctx, o, d, dep):
 
 
 @pytest.mark.parametrize("o,d,dep", CASES[:2])
-def test_router_off_equals_default(ctx, o, d, dep):
-    """끔(기본)으로 만든 라우터 결과 = 평가기 속성을 끈 결과 (K2 의 작은 확인)."""
-    rs, off = _ev(ctx, dep)
+def test_router_follows_module_default(ctx, o, d, dep):
+    """새로 만든 평가기는 모듈 값(FIRST_WAIT_CLOCK)을 따른다 — 켬·끔 각각 (D-117b: 기본 켬)."""
+    rs, _ = _ev(ctx, dep)
     path = _path(ctx, rs, o, d)
     mod, sr, disp, hw = ctx
-    ev = td.TimeDependentEvaluator(rs, hw, "step")
     t0 = td.parse_hhmm(dep)
-    x, y = ev.evaluate(path, t0), off.evaluate(path, t0)
-    assert ev.first_wait_clock is False
-    assert (x.actual_time_min, x.perceived_time_min, x.arrive_min, x.exposure) == \
-        (y.actual_time_min, y.perceived_time_min, y.arrive_min, y.exposure)
+    old = td.FIRST_WAIT_CLOCK
+    try:
+        for flag in (False, True):
+            td.FIRST_WAIT_CLOCK = flag
+            ev = td.TimeDependentEvaluator(rs, hw, "step")
+            _, ref = _ev(ctx, dep, clock=flag)
+            x, y = ev.evaluate(path, t0), ref.evaluate(path, t0)
+            assert ev.first_wait_clock is flag
+            assert (x.actual_time_min, x.perceived_time_min, x.arrive_min, x.exposure, x.clock_wait_min) == \
+                (y.actual_time_min, y.perceived_time_min, y.arrive_min, y.exposure, y.clock_wait_min)
+    finally:
+        td.FIRST_WAIT_CLOCK = old
 
 
 # --------------------------------------------------------------------- 광역 확장 평가기 (3-A)

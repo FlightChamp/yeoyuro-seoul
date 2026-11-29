@@ -44,12 +44,18 @@ def test_project_page_shows_v2_results():
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     met = {m.label: m.value for m in at.metric}
+    # D-117b: G1 켬(기본)이면 앱은 `_g1` mart 를 읽는다 (D-117 판정 보고서 값). 끔이면 G1 수정 전 값.
+    from yeoyuro_v2.time_dependent import FIRST_WAIT_CLOCK
+    if FIRST_WAIT_CLOCK:
+        v23, b_struct = ["74.0%", "22.6%", "2.8%", "0.6%"], "5.0%"
+    else:
+        v23, b_struct = ["73.5%", "23.1%", "2.8%", "0.5%"], "5.1%"
     assert met["출발 시각을 바꿀 대안 있음"] == "96.6%"
-    assert met["경로만 바꿔서 해결"] == "0.5%"
-    assert met["회피 어려움"] == "2.8%"
+    assert met["경로만 바꿔서 해결"] == v23[3]
+    assert met["회피 어려움"] == v23[2]
     tables = [d.value for d in at.dataframe if "혼잡 이동 중 유형" in d.value.columns]
-    assert tables and tables[0]["1~8호선 (v2.3)"].tolist() == ["73.5%", "23.1%", "2.8%", "0.5%"]
+    assert tables and tables[0]["1~8호선 (v2.3)"].tolist() == v23
     if L9.exists():
-        assert tables[0]["9호선 포함 · B군 (전체 균등)"].tolist()[2] == "5.1%"
+        assert tables[0]["9호선 포함 · B군 (전체 균등)"].tolist()[2] == b_struct
     assert any("직접 비교하지 않습니다" in i.value for i in at.info)
     assert any("docs/v2/v2_results.md" in c.value for c in at.caption)

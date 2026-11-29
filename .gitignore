@@ -107,6 +107,11 @@ scratch/
 !data/marts/v2/demand_station_hour_oa.parquet
 # v2.6 B5 결과 — tests/test_headline_numbers.py 가 읽음 (D-082)
 !data/marts/v2/line9_shiftability_mart.parquet
+# D-117b: G1 수정 뒤 결과 mart (앱·tests/test_d117b.py 가 읽음)
+!data/marts/v2/od_shiftability_mart_g1.parquet
+!data/marts/v2/mobility_atlas_mart_g1.parquet
+!data/marts/v2/event_scenario_mart_g1.parquet
+!data/marts/v2/line9_shiftability_mart_g1.parquet
 # Phase 3A-1 코레일 1호선 서울 구간 (별도 검증 환경, D-085) — 원본 없이 tests/test_korail_line1.py 가 읽음
 !data/marts/v2/korail_line1/
 !data/marts/v2/korail_line1/**

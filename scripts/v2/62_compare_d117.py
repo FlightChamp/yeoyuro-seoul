@@ -41,6 +41,9 @@ REP = ROOT / "reports" / "v2"
 MV2 = ROOT / "data" / "marts" / "v2"
 NAME = "d117_compare"
 TAG3B_OLD, TAG3B_NEW, BASE_TAG = "d116f", "d117g1", "b"
+# D-117b: 첫 실행에서 v2.6 가설 줄·v2.1 헤드라인 줄을 못 옮긴 정규식 수정 (--tag fix 로 다시 저장)
+HYP26 = r"^- H[1-5] |결론 유지|유형 유지율|^- 기준:|Structural: 기본"
+HL21 = r"^\*\*판정|^- \*\*헤드라인\*\*"
 
 
 def g1(name: str) -> str:
@@ -126,14 +129,14 @@ def main() -> int:
           "robust_old": lines_like(read(REP / "robustness_report.md"), r"판정|유지|격하", 10),
           "robust_new": lines_like(read(REP / g1("robustness_report.md")), r"판정|유지|격하", 10)}
     R2 = {"old": HL.v26_summary(old26), "new": HL.v26_summary(new26),
-          "hyp_old": lines_like(read(REP / "line9_evaluation_report.md"), r"^\| (H|B)[0-9]", 15),
-          "hyp_new": lines_like(read(REP / g1("line9_evaluation_report.md")), r"^\| (H|B)[0-9]", 15)}
+          "hyp_old": lines_like(read(REP / "line9_evaluation_report.md"), HYP26, 15),
+          "hyp_new": lines_like(read(REP / g1("line9_evaluation_report.md")), HYP26, 15)}
     R3 = {"h4_old": lines_like(read(REP / "event_stress_test_report.md"), r"H4", 8),
           "h4_new": lines_like(read(REP / g1("event_stress_test_report.md")), r"H4", 8),
           "atlas_old": section_rows(read(REP / "mobility_atlas_report.md"), "구조적 혼잡 비율이 높은 구간"),
           "atlas_new": section_rows(read(REP / g1("mobility_atlas_report.md")), "구조적 혼잡 비율이 높은 구간"),
-          "v21_old": lines_like(read(REP / "exposure_metrics_report.md"), r"^\*\*판정|^- .*(26\.2|다른 경우)", 6),
-          "v21_new": lines_like(r21, r"^\*\*판정|^- .*(26\.2|다른 경우)", 6),
+          "v21_old": lines_like(read(REP / "exposure_metrics_report.md"), HL21, 6),
+          "v21_new": lines_like(r21, HL21, 6),
           "v22_old": lines_like(read(REP / "temporal_shift_report.md"), r"^\*\*판정|±30분 안에서", 6),
           "v22_new": lines_like(read(REP / g1("temporal_shift_report.md")), r"^\*\*판정|±30분 안에서", 6)}
     # ---------------- R4
@@ -241,4 +244,6 @@ def write(S: dict, name: str) -> None:
 
 
 if __name__ == "__main__":
+    from yeoyuro_v2.proc import utf8_stdout       # D-117b: 패치가 출력을 받을 때 Windows cp1252 로 깨지지 않게
+    utf8_stdout()
     raise SystemExit(main())

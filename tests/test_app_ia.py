@@ -27,7 +27,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
 import app_harness as H  # noqa: E402
 
-BASE = ROOT / "tests" / "fixtures" / "app_baseline.json"
+sys.path.insert(0, str(ROOT))
+from yeoyuro_v2.time_dependent import g1_name  # noqa: E402
+
+# D-117b: G1 켬(기본)이면 G1 기준값(app_baseline_g1.json, D-117b 에서 생성). 끔이면 원래 기준값(D-057).
+BASE = ROOT / "tests" / "fixtures" / g1_name("app_baseline.json")
 pytestmark = pytest.mark.skipif(
     not (ROOT / "data" / "app_v26" / "data" / "marts" / "route_edge_mart.parquet").exists() or not BASE.exists(),
     reason="앱 데이터 폴더 또는 기준값 파일 없음")
