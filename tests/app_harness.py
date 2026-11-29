@@ -85,6 +85,7 @@ def _route_view(at):
     at.session_state["menu"] = "쾌적 경로 찾기"
     at.session_state["nav_page"] = "경로 추천"
     at.session_state["view_route"] = "경로"
+    at.session_state["ext_on"] = False          # D-119c: 앱 기본은 광역 켬 — 기준값은 1~9호선 화면(끔)으로 비교
 
 
 def search(case, timeout: int = 300):

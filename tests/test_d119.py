@@ -36,7 +36,9 @@ def test_conclusion_first_no_examples_no_condition_line():
     i_verdict = next(i for i, m in enumerate(mds) if m.startswith("<div class='yc-verdict"))
     i_card = next(i for i, m in enumerate(mds) if m == "**혼잡 회피 모드 추천**")
     assert i_verdict < i_card                                         # 결론이 KPI 카드보다 위
-    assert "출발 시간을 조정하면 혼잡 노출을 줄일 수 있어요" in mds[i_verdict]
+    v = mds[i_verdict]
+    assert "출발 시간을 바꾸면 혼잡을 줄일 수 있어요" in v and "추천 출발 시각" in v and "진단 유형: 시간으로 피할 수 있는 혼잡" in v
+    assert "판정 기준 ⓘ" in v and "-0분" not in v and "+0" not in v
     assert at.metric[0].label == UT.TERM_TIME
     assert not [s for s in at.success if "혼잡 노출이 적은" in s.value]       # 예전 중복 초록 안내 없음
     assert not any("처음 이용하시나요" in m for m in mds)                    # D-119b: 대표 예시 없음
@@ -99,13 +101,15 @@ def test_ext_card_layout_ko_only():
     caps = [c.value for c in at.caption]
     assert not any(m.startswith("**✅") for m in mds)
     i_legs = next(i for i, m in enumerate(mds) if "yc-ext-best" in m)
-    i_rides = next(i for i, m in enumerate(mds) if "열차번호로 따라가기" in m)
+    i_rides = next(i for i, m in enumerate(mds) if "yc-rides" in m)
+    assert "예상 소요시간에는 넣지 않음" not in mds[i_rides]             # D-119c: 첫 대기 줄 없앰
     assert i_legs < i_rides
     assert not any(c.startswith("시각표 확인 도착은 첫 열차까지 기다림") for c in caps)
     assert not any(c.startswith(KA.TT_DATES_PREFIX) for c in caps) and KA.BASIS_STATIC not in caps
     basis = [m for m in mds if m.startswith("**예상 소요시간**")]
     assert basis and "**시각표 및 데이터 기준**" in basis[0]
     assert not [e for e in at.expander if e.label.startswith("시각표 확인")]
+    assert not any(c.startswith("운행일 기준") for c in caps)               # D-119c: 심야가 아니면 숨김
     st.cache_resource.clear()
 
 

@@ -145,6 +145,7 @@ def _at(app_path: Path):
     at = AppTest.from_file(str(app_path), default_timeout=900)
     at.session_state["nav_page"] = "경로 추천"
     at.session_state["view_route"] = "경로"
+    at.session_state["ext_on"] = False          # D-119c: 앱 기본은 켬 — 이 도구는 끔에서 시작해 필요할 때 켠다
     at.run()
     return at
 

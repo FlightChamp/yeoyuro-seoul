@@ -116,3 +116,45 @@ def map_legend(ext_on: bool, groups, reasons: dict | None = None, mode: str = "l
         return {"show": True, "hint": "'%s'을 켜면 검색 범위를 넓혀 추가 경로를 확인할 수 있습니다." % toggle_label,
                 "targets": targets, "excluded": excluded}
     return {"show": bool(off3b), "hint": "", "targets": "", "excluded": excluded}
+
+
+# ---------------------------------------------------------------- 숫자·증감 표시 (D-119c)
+# 원값으로 계산하고 표시만 다듬는다. '-0분'·'+0%p' 를 만들지 않는다.
+CHANGE_EPS = 0.05          # 이보다 작은 차이는 '변화 없음' (원값 기준)
+
+
+def fmt_num(v: float) -> str:
+    """정수에 가까우면 정수, 아니면 소수 한 자리 (0.4 → '0.4', 12.96 → '13', 12.3 → '12.3')."""
+    v = float(v)
+    return "%.0f" % v if abs(v - round(v)) < CHANGE_EPS else "%.1f" % v
+
+
+def delta_text(d: float | None, unit: str = "분", down: str = "감소", up: str = "증가") -> tuple[str, str]:
+    """(문구, 종류) — 종류: 'none'(변화 없음) / 'down' / 'up' / ''(값 없음). 반올림하면 0 이 되는 작은 변화는 소수 한 자리로."""
+    if d is None:
+        return "", ""
+    d = float(d)
+    if abs(d) < CHANGE_EPS:
+        return "변화 없음", "none"
+    a = abs(d)
+    s = "%.0f" % a if a >= 0.5 and abs(a - round(a)) < CHANGE_EPS else "%.1f" % a
+    return ("%s%s %s" % (s, unit, down if d < 0 else up)), ("down" if d < 0 else "up")
+
+
+def shift_text(m: int) -> str:
+    m = int(m)
+    return "같은 시각 출발" if m == 0 else "%d분 %s 출발" % (abs(m), "일찍" if m < 0 else "늦게")
+
+
+def path_transfer_stations(path: list) -> tuple[list, list]:
+    """노드 경로 → (노선 순서, 환승역 순서). 'line_역' 노드 형식 (counterfactual 경로와 같음)."""
+    lines, stations, prev = [], [], None
+    for n in path or []:
+        line, rest = str(n).split("_", 1)
+        st = rest.split("@")[0]
+        if prev is None or line != prev[0]:
+            if prev is not None and prev[1] == st:
+                stations.append(st)
+            lines.append(line)
+        prev = (line, st)
+    return lines, stations

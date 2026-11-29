@@ -155,7 +155,7 @@ def _search(on, o, d, date, hm):
 def test_app_holiday_notices():
     from yeoyuro_v2 import korail_app as KA
     caps = _search(True, "가산디지털단지", "월계", "2026-05-01", "08:00")          # 평일 공휴일, 확장 카드만
-    assert KA.HOLIDAY_EXT in caps and "공휴일(노동절)" in caps
+    assert KA.HOLIDAY_EXT in caps                     # D-119c: '운행일 기준' 줄은 심야만 (공휴일 안내는 유지)
     caps = _search(False, "신림", "강남", "2026-05-01", "08:00")                  # 기존 카드: 안내만
     assert KA.HOLIDAY_BASE in caps and KA.HOLIDAY_EXT not in caps
     caps = _search(False, "신림", "강남", "2026-05-04", "08:00")                  # 비공휴일: 안내 없음

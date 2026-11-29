@@ -177,7 +177,7 @@ def test_app_on_card_texts():
     mds = " ".join(m.value for m in at.markdown)
     texts = (caps + " " + mds).replace("\\~", "~")                 # D-119b: 기준 문구는 '계산 기준' 펼침의 markdown
     assert any(KA.NOT_IN_BASE in i.value for i in at.info)
-    for t in (KA.BASIS_EXPECTED, KA.BASIS_TIMETABLE, KA.BASIS_STATIC, "운행일 기준: 11월 24일(화)", KA.NO_COMFORT):
+    for t in (KA.BASIS_EXPECTED, KA.BASIS_TIMETABLE, KA.BASIS_STATIC, KA.NO_COMFORT):   # D-119c: 운행일 줄은 심야만
         assert t in texts, t
     assert KA.BADGE_UNKNOWN in mds and "yc-ext-best" in mds                    # D-119b: ✅ 연결 확인 줄 대신 노선 블록
     assert [m.label for m in at.metric][:4] == list(KA.EXT_METRIC_LABELS)          # D-118·D-119b 이름

@@ -34,7 +34,7 @@ from yeoyuro_v2.time_dependent import g1_name  # noqa: E402
 # D-117b: G1 켬(기본)이면 G1 기준값(app_baseline_g1.json, D-117b 에서 생성). 끔이면 원래 기준값(D-057).
 BASE = ROOT / "tests" / "fixtures" / g1_name("app_baseline.json")
 # D-118: 화면 문구·KPI 배치를 바꾼 뒤의 화면 기준값 (G1 켬 기준만 있음. 엔진 부분은 BASE 와 같음을 63 이 확인)
-SCREEN_BASE = ROOT / "tests" / "fixtures" / "app_baseline_g1_ui.json"
+SCREEN_BASE = ROOT / "tests" / "fixtures" / "app_baseline_g1_ui2.json"   # D-119c (64): 진단 4칸이 HTML 카드로 바뀐 뒤
 pytestmark = pytest.mark.skipif(
     not (ROOT / "data" / "app_v26" / "data" / "marts" / "route_edge_mart.parquet").exists() or not BASE.exists(),
     reason="앱 데이터 폴더 또는 기준값 파일 없음")
@@ -220,7 +220,7 @@ def test_no_cta_when_time_shift_fails(case, baseline):
 def test_structural_label_and_card_text():
     at = H.search(H.CASES[0])                    # 상봉→건대입구 08:00 = structural
     md = " ".join(x.value for x in at.markdown)                      # D-119: 결론 카드 (HTML)
-    assert "현재 분석한 경로와 시간 범위에서는 뚜렷한 혼잡 개선 대안을 찾기 어려워요" in md
+    assert "현재 조건에서는 혼잡을 피하기 어려워요" in md              # D-119c 제목
     assert "진단 유형: 혼잡 회피 어려움" in md
     assert "정해진 경로·시간 대안 범위에서 개선안이 발견되지 않은 이동" in md
 

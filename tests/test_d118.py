@@ -111,10 +111,12 @@ def test_route_card_time_kpis_match_engine():
     met = [(m.label, m.value) for m in at.metric][:5]
     assert [x[0] for x in met] == [UT.TERM_TIME, UT.TERM_ARRIVE, UT.TERM_MAX, UT.TERM_TRANSFER, UT.TERM_EXP100]
     caps = [c.value for c in at.caption]
-    assert any("첫 열차 예상 대기 약" in c and "대기 포함 총 예상 소요 약" in c and "혼잡 반영 환산시간" in c for c in caps)
+    assert not any("첫 열차 예상 대기 약" in c for c in caps)          # D-119c: KPI 아래 보조 줄 없앰 (계산 기준 안으로)
+    mdx = " ".join(m.value for m in at.markdown)
+    assert "이번 결과: 예상 소요시간" in mdx and "첫 열차 예상 대기 약" in mdx and "대기 포함 총 예상 소요 약" in mdx
     assert any(c.startswith("- **예상 소요시간**") or UT.TIME_HELP in c for c in
                [m.value for m in at.markdown] + caps)
-    assert any(e.label == "계산 기준과 데이터 한계" for e in at.expander)        # D-119 제목
+    assert any(e.label == "계산 기준 및 안내" for e in at.expander)              # D-119c 제목
     # 화면의 예상 도착 = 엔진 arrive_min (같은 계산 경로)
     import station_routing as sr
     from yeoyuro_v2.app_bridge import retime_result
