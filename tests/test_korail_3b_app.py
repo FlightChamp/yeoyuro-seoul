@@ -146,7 +146,7 @@ def test_app_off_dotted_extension_and_no_extension_stations():
     _route(at)
     at.run()
     assert not at.exception and at.toggle(key="ext_on").value is False
-    assert at.toggle(key="ext_on").label == KA.TOGGLE_LABEL == "광역철도 경로도 함께 비교 (시범)"
+    assert at.toggle(key="ext_on").label == KA.TOGGLE_LABEL == "광역철도 경로도 함께 비교"
     opts = " ".join(at.selectbox(key="sel_origin").options)
     assert "야탑" not in opts and "월계" not in opts                          # 끔: 확장 전용 역 선택 불가
     spec = at.get("plotly_chart")[0].proto.spec

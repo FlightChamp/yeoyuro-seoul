@@ -109,7 +109,7 @@ def line_sort_key(x):
     return (int(x[0]) if x[:1].isdigit() else 99, x)
 
 DISCLAIMER = ("표시된 혼잡도는 실시간 측정값이 아닌 **과거 패턴 기반 예상 혼잡도(기대값)**입니다. "
-              "혼잡도는 정원 대비 승차 인원 비율이며, 1~8호선은 100%가 열차 1칸 160명(좌석 54 + 입석 106) 기준입니다.")
+              "혼잡도는 정원 대비 승차 인원 비율이며, 100%는 1~8호선 열차 1칸 160명(좌석 54 + 입석 106), 9호선 1칸 약 154명 기준입니다.")
 
 MODE_LABEL = {"calm": "혼잡 회피", "fast": "빠른 도착",
               "min_transfer": "환승 최소", "balanced": "균형"}
@@ -188,7 +188,6 @@ st.markdown(f"""
   .stApp {{ background: {BASE_BG}; color: {TEXT}; }}
   [data-testid="stAppViewContainer"], [data-testid="stMain"] {{ background: {BASE_BG}; }}
   [data-testid="stHeader"] {{ background: transparent; }}
-  .block-container, [data-testid="stMainBlockContainer"] {{ padding-top: 2.2rem; max-width: 1320px; }}
   h1 {{ color: {TEXT}; font-size: 2rem !important; font-weight: 800 !important; letter-spacing: -0.02em; }}
   h2, h3 {{ color: {TEXT}; letter-spacing: -0.01em; }}
   h3 {{ font-size: 1.3rem !important; }}
@@ -951,18 +950,18 @@ def render_extension(plan, searched: bool, base_ev=None):
 
 
 def render_map_legend():
-    """D-118 (UI-04): 노선도 범례. 회색 점선 이유를 '확장 꺼짐'과 '이 환경에서 자료를 쓸 수 없음'으로 나눈다.
-    켜진 노선·끈 이유는 실제 상태(k3b_on·_k3b_source)에서 읽는다. 이유 코드는 화면에 내보내지 않는다."""
+    """D-118 (UI-04) → D-119a: 회색 점선이 있을 때만 그 이유를 한두 줄로 (실선·출발/도착 원·사용 안내 줄은 사용자 요청으로 뺌).
+    이유는 실제 상태(k3b_on·_k3b_source)에서 읽고, 이유 코드는 화면에 내보내지 않는다."""
     src = _k3b_source()
     lg = _UT.map_legend(ext_on(), k3b_on(), getattr(src, "reasons", {}), getattr(src, "mode", "local"))
-    solid = ("<svg width='26' height='8'><line x1='1' y1='4' x2='25' y2='4' stroke='%s' stroke-width='4'/></svg>"
-             % PRIMARY)
+    if not lg["dotted"]:
+        return
     dot = ("<svg width='26' height='8'><line x1='1' y1='4' x2='25' y2='4' stroke='%s' stroke-width='3' "
            "stroke-dasharray='2 4' stroke-linecap='round'/></svg>" % PLANNED_LINE)
-    rows = ["%s %s" % (solid, lg["solid"])] + ["%s %s" % (dot, t) for t in lg["dotted"]]
-    st.markdown("<div style='font-size:0.8rem;color:#4B5563;line-height:1.7'>" + "<br>".join(rows)
-                + "<br>⭕ " + lg["endpoints"] + "</div>", unsafe_allow_html=True)
-    st.caption(lg["howto"] + (" " + lg["hint"] if lg["hint"] else ""))
+    st.markdown("<div style='font-size:0.8rem;color:%s;line-height:1.7'>" % MUTED
+                + "<br>".join("%s %s" % (dot, t) for t in lg["dotted"]) + "</div>", unsafe_allow_html=True)
+    if lg["hint"]:
+        st.caption(lg["hint"])
 
 
 def _go(page: str, view: str | None = None):
@@ -1516,6 +1515,10 @@ def route_summary_line(ev, o, d_):
         ev.get("max_congestion") or 0)
 
 
+# D-119a: 사용자 확정 문구. 9호선 1칸 약 154명 = 6칸 922명 (yeoyuro_v2/line9.py CAPACITY_9_PER_CAR, docs/v2/line9.md)
+CONG_PROFILE_NOTE = ("혼잡도 100% = 정원만큼 탄 상태 (1\\~8호선은 열차 1칸 160명 기준, 9호선은 열차 1칸 약 154명 기준)  \n"
+                     "옅은 초록 = 80% 미만, 옅은 주황 = 80\\~130%, 옅은 빨강 = 130% 이상. 위험도나 사고 확률이 아닙니다.  \n"
+                     "혼잡도는 각 구간에 실제로 도착하는 시각의 과거 패턴으로 계산했으며 실시간 정보가 아닙니다.")
 CONG_REF_LINES = ((80.0, "체감 가중 시작 80%", "#9CA3AF"),
                   (100.0, "정원 100%", "#E8A33D"),
                   (130.0, "혼잡 주의 130%", "#D9534F"))
@@ -1783,7 +1786,7 @@ def page_route():
         bundle = ext_bundle(bundle, ensure_map_fresh(), on=False)
 
     # 좌측 입력 카드는 좁게, 노선도 카드는 넓게 (D-119: 두 영역을 카드로 나눠 위계를 분명히).
-    left, right = st.columns([0.86, 2.2], gap="medium")
+    left, right = st.columns([0.78, 2.35], gap="small")    # D-119a: 이전 폭으로 복구 (사용자 요청)
 
     # ---------- 왼쪽 패널 ----------
     with left:
@@ -2239,7 +2242,13 @@ def _render_route_result(result, fallback, o, d_, plan=None, ext_searched=False)
         if rec.get("event_risk_min"):
             st.caption("이벤트 영향으로 혼잡 반영 환산시간 +%.1f분 가산" % rec["event_risk_min"])
 
-    # ⑤ 출발 시간 대안 · 다른 경로
+    # ⑤ 구간별 예상 혼잡도 (D-119a: 출발 시간·다른 경로보다 위)
+    st.markdown("#### 구간별 예상 혼잡도")
+    with st.container(border=True):
+        render_route_congestion_profile(rec, result.get("time_alternative"), key="profile_recommended")
+        st.caption(CONG_PROFILE_NOTE)
+
+    # ⑥ 출발 시간 대안 · 다른 경로
     st.markdown("#### 출발 시간과 다른 경로")
     if c is not None:
         render_time_cta(c)
@@ -2262,22 +2271,14 @@ def _render_route_result(result, fallback, o, d_, plan=None, ext_searched=False)
                     % (ta["best_time_bin"][:5], ta["current_max_congestion"],
                        ta["best_max_congestion"]))
     else:
-        st.caption("최단 경로 외에 기준을 만족하는 덜 붐비는 대안 경로는 없습니다.")
+        # D-119a: 대안 경로 카드(소요 +15분·최대 혼잡 15%p·체감 +5분, v1 규칙)와 위 4가지 비교의 '경로 변경'(T1, 노출 감소)은
+        #         판정 기준이 다르다 — 한쪽만 보고 모순으로 읽히지 않게 기준을 적는다.
+        st.caption("대안 경로 카드 기준(소요 +15분 이내·최대 예상 혼잡도 15%p 이상 감소·혼잡 반영 환산시간 +5분 이내)을 "
+                   "만족하는 경로는 없습니다. 위 '4가지 선택지 비교'의 경로 변경은 혼잡도 100% 이상 노출 감소 기준이라 "
+                   "결과가 다를 수 있습니다.")
 
     with st.expander("다른 후보 경로와 비교"):
         render_candidates_table(result)
-
-    # ⑥ 구간별 예상 혼잡도
-    st.markdown("#### 구간별 예상 혼잡도")
-    with st.container(border=True):
-        render_route_congestion_profile(rec, result.get("time_alternative"), key="profile_recommended")
-        st.caption("혼잡도 100% = 정원만큼 탄 상태 (1\\~8호선은 열차 1칸 160명 기준, 9호선은 9호선 혼잡도 자료의 기준). "
-                   "옅은 초록 = 80% 미만, 옅은 주황 = 80\\~130%, 옅은 빨강 = 130% 이상. 위험도나 사고 확률이 아닙니다.")
-        if rec.get("td_policy"):
-            ts = _UT.time_summary(rec)
-            st.caption("혼잡도는 각 구간에 **실제로 도착하는 시각**의 과거 패턴으로 계산했습니다 "
-                       "(출발 %s → 예상 도착 %s). 실시간 정보가 아닙니다."
-                       % (_svc().input_hhmm, ts["arrive"] if ts else "-"))
 
     # ⑦ 계산 기준과 데이터 한계
     render_calc_basis(_UT.time_summary(rec))
@@ -2430,7 +2431,6 @@ def render_ext_section(plan, searched, rec):
     c1, c2 = st.columns(2)
     c1.markdown(left, unsafe_allow_html=True)
     c2.markdown(right, unsafe_allow_html=True)
-    st.caption("두 카드의 큰 숫자는 같은 정의(첫 열차 대기 제외)의 예상 소요시간입니다. " + _KA.COMPARE_NOTE)
     with st.expander("광역철도 상세 비교 및 시각표 확인"):
         render_extension(plan, searched=searched, base_ev=rec)
 
@@ -3288,8 +3288,8 @@ def page_congestion_line():
     st.plotly_chart(fig, width="stretch",
                     config={"displayModeBar": False, "scrollZoom": False})
 
-    st.caption("혼잡도 100% = 정원만큼 탄 상태 (1\\~8호선은 열차 1칸 160명 기준, 9호선은 9호선 혼잡도 자료의 기준). "
-               "과거 분기 자료의 중앙값이며 실시간 값이 아닙니다.")
+    st.caption("혼잡도 100% = 정원만큼 탄 상태 (1\\~8호선은 열차 1칸 160명 기준, 9호선은 열차 1칸 약 154명 기준). "
+               "과거 자료의 중앙값이며 실시간 값이 아닙니다.")
     with st.expander("역별 상세 혼잡도 보기"):
         v = d[["표시역명", "congestion_median", "congestion_p90", "n_snapshots"]].copy()
         v.insert(0, "순서", range(1, len(v) + 1))
@@ -3725,7 +3725,7 @@ def page_map_editor():
 
 
 # --------------------------------------------------------------------------
-PAGE_CAPTION = {"경로 추천": "덜 붐비는 이동 경로와 출발 시간을 함께 찾아보세요. 과거 혼잡 패턴으로 계산한 예상 정보이며 실시간 정보가 아닙니다.",
+PAGE_CAPTION = {"경로 추천": "",                       # D-119a: 사용자 요청으로 뺌
                 "혼잡 탐색": "역·노선별 시간대 혼잡과, 네트워크 전체에서 혼잡을 피할 수 있는 곳을 봅니다.",
                 "이벤트 분석": "과거 이벤트 날의 실제 승하차 기록과, 그 기록을 근거로 만든 가정 기반 혼잡 변화 시뮬레이션을 봅니다.",
                 "프로젝트 소개·검증": "데이터·방법론·검증 결과·한계 (면접관·심사위원·개발자용)."}
@@ -3790,7 +3790,7 @@ def main():
         view = st.segmented_control("보기", NAV[page], key=vk, required=True,
                                     label_visibility="collapsed", on_change=_sync_widgets_from_canonical)
         view = view if view in NAV[page] else NAV[page][0]
-    if page != "경로 추천" or view == "경로":
+    if (page != "경로 추천" or view == "경로") and PAGE_CAPTION.get(page):
         st.caption(PAGE_CAPTION[page])
     globals()[VIEW_FN[(page, view)]]()
 
