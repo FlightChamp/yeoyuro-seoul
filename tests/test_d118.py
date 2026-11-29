@@ -73,29 +73,28 @@ def test_bridge_passes_first_wait_without_changing_cost():
 
 # ---------------------------------------------------------------------- 2. 노선도 범례
 def test_legend_ext_off_says_toggle_not_permission():
+    """D-119b 시안: 끔 = 견본 줄 + 켜기 안내 + 확장 대상. 끈 이유가 '토글'임을 허락 문제와 섞지 않는다."""
     lg = UT.map_legend(False, frozenset(), {g: "local_missing" for g in UT.K3B_ORDER}, "local")
-    assert "광역철도 비교가 꺼져 있어" in lg["dotted"][0]
-    assert "이용 허락" not in " ".join(lg["dotted"])                 # 끔 = 토글 때문 (허락 문제라고 하지 않음)
-    assert "코레일 1호선" in lg["hint"] and "이 환경에 시각표 자료가 없어" in lg["hint"]
-    assert lg["howto"].startswith("역을 직접 검색하거나")
+    assert lg["show"] and "'광역철도 노선 포함'을 켜면" in lg["hint"]
+    assert lg["targets"] == "확장 대상: 코레일 1호선(서울 구간)"
+    assert lg["excluded"] == ["경의중앙선 · 경춘선 · 수인분당선 · 공항철도 (이 환경에 시각표 자료 없음)"]
+    full = UT.map_legend(False, frozenset(UT.K3B_ORDER), {}, "local")
+    assert full["targets"].endswith("경의중앙선 · 경춘선 · 수인분당선 · 공항철도") and full["excluded"] == []
 
 
 def test_legend_on_local_missing_and_public_policy():
-    loc = UT.map_legend(True, frozenset(), {g: "local_missing" for g in UT.K3B_ORDER}, "local")
-    assert "코레일 1호선" in loc["solid"] and len(loc["dotted"]) == 1
-    assert "경의중앙선·경춘선·수인분당선·공항철도" in loc["dotted"][0] and "자료가 없어" in loc["dotted"][0]
     pub = UT.map_legend(True, frozenset(), {g: "policy" for g in UT.K3B_ORDER}, "public")
-    assert "이용 허락이 확인되지 않아" in pub["dotted"][0]
+    assert pub["show"] and "이용 허락 확인 전 공개 보류" in pub["excluded"][0] and not pub["hint"]
     fail = UT.map_legend(True, frozenset(), {"GJ": "hash", "GC": "hash", "SB": "policy", "AR": "policy"}, "public")
-    assert len(fail["dotted"]) == 2 and any("검증하지 못해" in t for t in fail["dotted"])
-    assert not any("hash" in t or "policy" in t for t in fail["dotted"])   # 이유 코드는 화면에 내보내지 않음
+    assert len(fail["excluded"]) == 2 and any("검증하지 못함" in t for t in fail["excluded"])
+    assert not any("hash" in t or "policy" in t for t in fail["excluded"])   # 이유 코드는 화면에 내보내지 않음
 
 
 def test_legend_partial_and_all():
     part = UT.map_legend(True, frozenset({"GJ", "GC"}), {"SB": "policy", "AR": "policy"}, "public")
-    assert "경의중앙선·경춘선" in part["solid"] and "수인분당선·공항철도" in part["dotted"][0]
+    assert part["show"] and part["excluded"] == ["수인분당선 · 공항철도 (이용 허락 확인 전 공개 보류)"]
     full = UT.map_legend(True, frozenset(UT.K3B_ORDER), {}, "local")
-    assert full["dotted"] == [] and "공항철도" in full["solid"]
+    assert not full["show"]                                         # 회색 점선이 없으면 범례도 없음
 
 
 # ---------------------------------------------------------------------- 3. 앱 화면
@@ -131,7 +130,7 @@ def test_route_card_time_kpis_match_engine():
     assert met[0][1] == "%.0f분" % rec["actual_time_min"]
     assert met[1][1] == UT.clock_label(rec["arrive_min"], rec["depart_min"])
     # 노선도 범례 (끔 상태)
-    assert any("광역철도 비교가 꺼져 있어" in m.value for m in at.markdown)
+    assert any("검색 제외 노선" in m.value and "광역철도 노선 포함" in m.value for m in at.markdown)
 
 
 @pytest.mark.skipif(not (ROOT / "data" / "marts" / "v2" / "mobility_atlas_mart.parquet").exists(),
@@ -209,5 +208,5 @@ def test_extension_compare_table():
     assert t.loc["시각표 확인 도착 (개별 열차)", "광역철도 포함 경로"] == met[KA.EXT_METRIC_LABELS[1]]
     assert KA.EXT_METRIC_LABELS[2] in met
     caps = " ".join(c.value for c in at.caption)
-    assert KA.COMPARE_NOTE in caps
+    assert KA.COMPARE_NOTE in caps                                  # 상세 펼침 안 비교 표 설명은 유지
     st.cache_resource.clear()

@@ -642,12 +642,13 @@ def b13_app(dry) -> dict:
         md = [m.value for m in at.markdown]
         caps = [c.value for c in at.caption]
         ref_i = next((i for i, x in enumerate(md) if KA.REFERENCE_TITLE in x), None)
-        ok_i = next((i for i, x in enumerate(md) if x.startswith("**✅")), None)
+        # D-119b: 확정 추천 블록 = 예전 '**✅ …' 줄 또는 새 노선 블록(yc-ext-best). 새 블록은 배지가 블록 안에 있다
+        ok_i = next((i for i, x in enumerate(md) if x.startswith("**✅") or "yc-ext-best" in x), None)
         # 확정 추천 블록(✅ … 다음 블록 전까지)의 노선 배지에 공항철도가 있으면 위반
         best_has_ar = False
         if ok_i is not None:
             end = ref_i if ref_i is not None and ref_i > ok_i else len(md)
-            best_has_ar = any(">공항</span>" in x or "#0090D2" in x for x in md[ok_i + 1:end])   # 공항철도 노선 배지
+            best_has_ar = any(">공항</span>" in x or "#0090D2" in x for x in md[ok_i:end])   # 공항철도 노선 배지 (✅ 줄 자체엔 배지 없음)
         out.append({"case": f"{o}→{d} {date} {hm}", "reference_shown": ref_i is not None,
                     "ar_caption": any(KA.AR_REFERENCE in c for c in caps), "confirmed_block": ok_i is not None,
                     "confirmed_has_ar": best_has_ar, "exceptions": [e.value[:200] for e in at.exception]})

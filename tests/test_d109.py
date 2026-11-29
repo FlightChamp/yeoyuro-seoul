@@ -98,11 +98,11 @@ def test_app_local_3b_card():
         at = _search("회기", "수서", "2026-10-14", "08:00")
         assert not at.exception
         caps, mds, helps = _ext_texts(at)
-        line = [c for c in caps if c.startswith(KA.TT_DATES_PREFIX)]
-        assert line and "경의중앙선 2026-09-01" in line[0] and "수인분당선 2026-08-22" in line[0]
-        ok = [m for m in mds if m.startswith("**✅")]                   # 53 B13 이 쓰는 형식 그대로
-        assert ok and KA.CONNECT_LABEL[KA.CONNECT_OK] in ok[0]
-        assert KA.BASIS_EXPECTED in caps and KA.BASIS_TIMETABLE in caps and KA.BASIS_STATIC in caps
+        # D-119b: 노선별 기준일·기준 문구는 '계산 기준' 펼침 안 markdown, 확정 추천 블록 표시는 yc-ext-best (53 B13 도 이 표시)
+        basis = " ".join(mds).replace("\\~", "~")
+        assert "경의중앙선: 2026.09.01 기준" in basis and "수인분당선: 2026.08.22 기준" in basis
+        assert any("yc-ext-best" in m for m in mds) and not any(m.startswith("**✅") for m in mds)
+        assert KA.BASIS_EXPECTED in basis and KA.BASIS_TIMETABLE in basis and KA.BASIS_STATIC in basis
         assert any(e.label == KA.CALC_BASIS_TITLE for e in at.expander)
         for t in caps + mds + helps:
             assert "R4" not in t and "(E)" not in t, t[:80]
@@ -119,9 +119,9 @@ def test_app_public_line1_dates(monkeypatch):
         at = _search("신도림", "석계", "2026-10-14", "08:00")
         assert not at.exception
         caps, mds, _ = _ext_texts(at)
-        line = [c for c in caps if c.startswith(KA.TT_DATES_PREFIX)]
-        assert line == ["시각표 기준일: 1~9호선·코레일 1호선 2026-09-01"]
-        assert any(c.startswith("시각표 확인 도착은 첫 열차까지 기다림") for c in caps)
-        assert any(m.startswith("**✅") and KA.CONNECT_LABEL[KA.CONNECT_OK] in m for m in mds)
+        basis = " ".join(mds).replace("\\~", "~")
+        assert "- 1~9호선·코레일 1호선: 2026.09.01 기준" in basis and "경의중앙선:" not in basis
+        assert not any(c.startswith("시각표 확인 도착은 첫 열차까지 기다림") for c in caps)   # D-119b: 사용자 요청으로 뺌
+        assert any("yc-ext-best" in m for m in mds)
     finally:
         _fresh()

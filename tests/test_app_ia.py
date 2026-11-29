@@ -328,7 +328,7 @@ def test_project_scope_matches_app():
     at = _fresh("프로젝트 소개·검증")
     at.run()
     _no_exc(at)
-    df = at.dataframe[0].value
+    df = [d.value for d in at.dataframe if "항목" in d.value.columns][0]      # D-119b: 위에 연구 성과 표가 먼저 있음
     scope = dict(zip(df["항목"], df["현재 앱"]))
     assert scope["버전"].startswith("v2")
     assert scope["지원 노선"].startswith("1~9호선")

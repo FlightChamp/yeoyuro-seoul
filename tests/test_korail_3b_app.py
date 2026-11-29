@@ -146,7 +146,7 @@ def test_app_off_dotted_extension_and_no_extension_stations():
     _route(at)
     at.run()
     assert not at.exception and at.toggle(key="ext_on").value is False
-    assert at.toggle(key="ext_on").label == KA.TOGGLE_LABEL == "광역철도 경로도 함께 비교"
+    assert at.toggle(key="ext_on").label == KA.TOGGLE_LABEL == "광역철도 노선 포함"
     opts = " ".join(at.selectbox(key="sel_origin").options)
     assert "야탑" not in opts and "월계" not in opts                          # 끔: 확장 전용 역 선택 불가
     spec = at.get("plotly_chart")[0].proto.spec
@@ -170,7 +170,7 @@ def test_app_on_3b_route_and_reference():
     caps = " ".join(c.value for c in at.caption)
     mds = " ".join(m.value for m in at.markdown)
     assert any(KA.NOT_IN_BASE in i.value for i in at.info)
-    assert "시각표 기준일" in caps and KA.CONNECT_OK in mds and KA.BADGE_UNKNOWN in mds
+    assert "**시각표 및 데이터 기준**" in mds and "yc-ext-best" in mds and KA.BADGE_UNKNOWN in mds   # D-119b: 기준일은 계산 기준 펼침, ✅ 줄 대신 노선 블록
     _search(at, "김포공항", "서울역", dt.date(2026, 10, 14), "08:00")
     assert not at.exception
     caps = " ".join(c.value for c in at.caption)

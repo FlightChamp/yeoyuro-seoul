@@ -266,8 +266,8 @@ def run_app_checks() -> dict:
         sec = _search(a, o, d, date, hm, mode)
         b = _at(APP)
         _search(b, o, d, date, hm, mode) if not KA.is_korail_only(o, disp) and not KA.is_korail_only(d, disp) else None
-        caps = " ".join(c.value for c in a.caption)
         mds = " ".join(m.value for m in a.markdown)
+        caps = (" ".join(c.value for c in a.caption) + " " + mds).replace("\\~", "~")   # D-119b: 기준 문구는 펼침 markdown
         ext_labels = set(KA.EXT_METRIC_LABELS) | set(KA.EXT_METRIC_LABELS_OLD)   # D-118 이름 + 예전 이름
         base_on = [m for m in [(m.label, m.value, m.delta or "") for m in a.metric] if m[0] not in ext_labels]
         base_off = [(m.label, m.value, m.delta or "") for m in b.metric]

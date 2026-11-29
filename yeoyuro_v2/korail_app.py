@@ -41,11 +41,11 @@ def _T():
     from yeoyuro_v2 import train_timetable as T
     return T
 
-TOGGLE_LABEL = "광역철도 경로도 함께 비교"      # D-119a (이전: 광역철도 확장 (시범))
-TOGGLE_HELP = ("켜면 코레일 1호선(서울 안 26개 역)과 경의중앙선·수인분당선·공항철도 구간을 포함한 경로를 기존 결과 "
-               "아래에 따로 보여 줍니다. 확장 구간은 혼잡도 자료가 없어 소요시간 기준으로만 비교합니다.")
-TOGGLE_HELP_3A_ONLY = ("켜면 코레일 1호선(서울 안 26개 역)을 포함한 경로를 기존 결과 아래에 따로 보여 줍니다. "
-                       "경의중앙선·수인분당선·공항철도는 시각표 자료가 이 환경에 없어 계산하지 않습니다.")
+TOGGLE_LABEL = "광역철도 노선 포함"      # D-119b (이전 이름: 광역철도 경로도 함께 비교, 광역철도 확장 (시범))
+# D-119b: 사용자 확정 문구
+TOGGLE_HELP = ("광역철도를 포함한 추가 경로를 탐색하고 기존 추천 경로와 비교합니다. 광역철도 구간은 혼잡도 정보가 "
+               "제공되지 않아 소요시간을 기준으로 안내합니다.")
+TOGGLE_HELP_3A_ONLY = TOGGLE_HELP + " 이 환경에서는 광역철도 중 코레일 1호선(서울 구간)만 포함합니다."
 K3B_MISSING = "경의중앙선·수인분당선·공항철도 시각표 자료가 이 환경에 없어 코레일 1호선만 계산합니다."
 K3B_PARTIAL = "이 환경에서는 광역철도 확장 노선 중 일부만 계산합니다: "        # D-112a: 뒤에 켜진 노선 이름
 
@@ -67,18 +67,19 @@ AR_REFERENCE = ("공항철도 2025-12-29 시각표 기준 (2026-10-23 개정 반
 SATURDAY_3B = "토요일은 경의중앙선·경춘선·수인분당선·공항철도 휴일 시각표 기준입니다."
 CARD_TITLE = "광역철도 포함 경로 (소요시간 기준)"
 BADGE_UNKNOWN = "혼잡도 미확인"
-NO_COMFORT = "혼잡도 미확인 구간이 있어 쾌적 판정을 하지 않습니다."
+NO_COMFORT = ("혼잡도 정보가 확인되지 않은 광역철도 구간은 소요시간을 기준으로 안내하며, 해당 구간이 포함된 경로에 "
+              "대해서는 쾌적성 평가를 제공하지 않습니다.")           # D-119b: 계산 기준 펼침의 혼잡도 안내
 NOT_IN_BASE = "이 역은 1~9호선 경로 계산 대상이 아닙니다. 아래 광역철도 포함 경로만 보여 드립니다."
 OFF_CLEARED = "광역철도 확장을 끄면 이 역은 선택할 수 없습니다. 출발·도착역을 다시 골라 주세요."
 NONE_FOUND = "이 시각에 이용 가능한 광역철도 확장 경로를 확인하지 못했습니다."
 NO_BENEFIT = "광역철도를 이용해도 더 빠른 경로가 없습니다."
 NO_BENEFIT_WITH_REF = ("확정 추천할 수 있는 광역철도 경로 중에는 더 빠른 경로가 없습니다. "
                        "공항철도를 이용한 참고 경로는 아래에 따로 보여 드립니다.")
-BASIS_EXPECTED = ("예상 소요시간 = 첫 열차를 기다리는 시간은 빼고, 갈아타는 역에서는 그 시각 30분 평균 대기를 더해 "
-                  "계산한 기대값입니다 (1~9호선 경로 카드의 예상 소요시간과 같은 정의).")                                  # D-109 C4: 내부 기호(R4·E) 없이
-BASIS_TIMETABLE = ("시각표 확인 = 입력 시각 뒤 첫 열차부터 실제 열차번호로 이어 탄 결과입니다(첫 대기 포함). "
-                   "두 값은 다를 수 있습니다.")
-BASIS_STATIC = "계획 시각표 기준이며 실시간 지연·운행 변경은 반영하지 않습니다."   # D-109 C3: 날짜는 노선별 기준일 줄이 맡음
+BASIS_EXPECTED = ("첫 열차 대기시간을 제외하고, 열차 이동시간과 환승 이동·예상 대기시간을 합산한 값입니다. 환승 대기시간은 "
+                  "해당 시간대의 30분 단위 평균값을 적용하며, 1~9호선 추천 경로와 동일한 기준으로 계산합니다.")                                  # D-109 C4: 내부 기호(R4·E) 없이
+BASIS_TIMETABLE = ("입력한 출발 시각 이후 이용 가능한 열차를 운행 시각표와 열차번호를 기준으로 연결하여 산출한 도착 시각입니다. "
+                   "첫 열차 대기시간을 포함하므로 예상 소요시간을 바탕으로 계산한 도착 시각과 다를 수 있습니다.")
+BASIS_STATIC = "계획 운행 시각표를 기반으로 제공되는 정보이며, 실시간 열차 지연 및 운행 변경 사항은 반영하지 않습니다."   # D-109 C3: 날짜는 노선별 기준일 줄이 맡음
 # D-109 C2: 노선별 시각표 기준일 (1~9호선·코레일 1호선 = 서울교통공사 열차운행시각표 20260901, korail_line1.TT_FILE)
 BASE_TT_LABEL, BASE_TT_DATE = "1~9호선·코레일 1호선", "2026-09-01"
 TT_DATES_PREFIX = "시각표 기준일: "
@@ -86,7 +87,7 @@ CALC_BASIS_TITLE = "계산 기준"                                       # D-109
 FIRST_WAIT_NOTE = "시각표 확인 도착은 첫 열차까지 기다림 %.1f분을 포함합니다."   # D-109 C6
 FIRST_WAIT_RIDES = "첫 열차까지 기다림 %.1f분 (예상 소요시간에는 넣지 않음)"          # D-109 C4
 # D-118 (UI-08): 확장 카드 metric 이름 — 1~9호선 카드 metric 과 겹치지 않게 (49·50 검사 도구가 이 이름으로 구분)
-EXT_METRIC_LABELS = ("광역 포함 예상 소요시간", "시각표 확인 도착", "1~9호선 최단 경로")
+EXT_METRIC_LABELS = ("광역 포함 예상 소요시간", "시각표 확인 도착", "1~9호선 최단 경로", "환승 횟수")   # D-119b: 환승 추가
 EXT_METRIC_LABELS_OLD = ("기대 소요", "시각표 확인 도착", "1~9호선만 이용 시")   # D-117 까지의 이름 (예전 보고서 비교용)
 BASELINE_HELP = ("같은 출발 시각에 1~9호선만 이용하는 **가장 빠른 경로**의 예상 소요시간(첫 열차 대기 제외)입니다. "
                  "위 1~9호선 추천 경로(선택한 모드 기준)와 다를 수 있습니다. 아래 화살표 값 = 광역 포함 예상 소요시간 − 이 값.")
@@ -112,6 +113,27 @@ def timetable_dates(c) -> str:
     for g, v in (getattr(c, "timetable_valid_from", {}) or {}).items():
         parts.append(f"{K3B_LINE_NAMES.get(g, g)} {v}")
     return TT_DATES_PREFIX + " · ".join(parts) if parts else ""
+
+
+def timetable_date_items(c) -> list:
+    """D-119b: 계산 기준 펼침용 [(노선 이름, 'YYYY.MM.DD')]. timetable_dates() 와 같은 규칙."""
+    out = []
+    if any(str(lg.line) not in ALL_3B for lg in getattr(c, "legs", []) or []):
+        out.append((BASE_TT_LABEL, BASE_TT_DATE.replace("-", ".")))
+    for g, v in (getattr(c, "timetable_valid_from", {}) or {}).items():
+        out.append((K3B_LINE_NAMES.get(g, g), str(v).replace("-", ".")))
+    return out
+
+
+def basis_markdown(c=None) -> str:
+    """D-119b: 확장 카드 '계산 기준' 펼침 본문 (사용자 확정 구성). c = 확정 추천(또는 참고) 경로, 없으면 날짜 줄 생략."""
+    parts = ["**예상 소요시간**  \n" + BASIS_EXPECTED,
+             "**시각표 확인 도착**  \n" + BASIS_TIMETABLE,
+             "**혼잡도 안내**  \n" + NO_COMFORT]
+    items = timetable_date_items(c) if c is not None else []
+    dates = "".join("\n- %s: %s 기준" % (k, v) for k, v in items)
+    parts.append("**시각표 및 데이터 기준**" + (dates + "\n\n" if dates else "  \n") + BASIS_STATIC)
+    return "\n\n".join(parts).replace("1~9", "1\\~9")
 
 
 def _status_ko(status: str) -> str:
