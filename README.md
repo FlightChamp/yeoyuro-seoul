@@ -5,8 +5,8 @@
 
 | 앱 | 주소 | 브랜치 | 범위 |
 |---|---|---|---|
-| **v2 공개 시험 앱** | **[yeoyuro-seoul-v2-demo.streamlit.app](https://yeoyuro-seoul-v2-demo.streamlit.app)** | `v2-next` | 1~9호선 + 1호선 코레일 서울 구간(3-A) |
-| v1 공개 배포 (이전 판) | [yeoyuro-seoul.streamlit.app](https://yeoyuro-seoul.streamlit.app/) | `main` | 1~8호선 쾌적 경로 추천 |
+| **여유로 서울 v2** | **[yeoyuro-seoul.streamlit.app](https://yeoyuro-seoul.streamlit.app/)** | `main` | 1~9호선 + 광역철도 (코레일 1호선 서울 구간·경의중앙선·경춘선·수인분당선·공항철도) |
+| v1 (이전 판, 1~8호선) | 태그 [`v1.0-final`](https://github.com/FlightChamp/yeoyuro-seoul/tree/v1.0-final) | — | 1~8호선 쾌적 경로 추천 |
 
 > 표시되는 혼잡도는 실시간 측정값이 아니라 **과거 패턴 기반 기대 혼잡도**입니다.
 > 무료 호스팅 특성상 접속이 없으면 앱이 대기 상태로 전환되어, 첫 접속 시 기동에 20~30초가 걸릴 수 있습니다.
