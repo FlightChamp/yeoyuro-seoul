@@ -402,10 +402,11 @@ def test_app_public_sb_only(monkeypatch):
 
 # ---------------------------------------------------------------------- git
 def test_gitignore_private_paths():
+    # D-123: 3-B 정차표(stop_times.parquet)는 이 저장소에 커밋하기로 바뀜 — 나머지 비공개 경로는 그대로
     for p in (DR.LOCAL_FLAG, "data/private/k3b_packages/korail_3b_korail.parquet",
-              "data/marts/v2/korail_3b/stop_times.parquet"):
+              "data/marts/v2/korail_3b/stations.csv"):
         r = subprocess.run(["git", "-C", str(ROOT), "check-ignore", "-q", p])
         assert r.returncode == 0, p
-    tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files", "data/marts/v2/korail_3b", "data/private"],
+    tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files", "data/private"],
                              capture_output=True, text=True).stdout.split()
     assert tracked == []

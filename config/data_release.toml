@@ -21,7 +21,7 @@ schema = 1
 
 [operators.korail]
 groups = ["GJ", "GC", "SB"]
-repo = ""            # 비공개 저장소 "소유자/이름" — 활성화 때 채움
+repo = ""            # 비어 있으면 이 저장소의 data/marts/v2/korail_3b/stop_times.parquet 사용 (D-123)
 path = "korail_3b_korail.parquet"
 ref = "main"
 sha256 = ""

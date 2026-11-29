@@ -105,7 +105,7 @@ def test_65_set_value_keeps_comments_and_approve():
     m = _m65()
     text = (ROOT / "config" / "data_release.toml").read_text(encoding="utf-8")
     t2 = m.set_value(text, "operators.korail", "repo", "o/k")
-    assert 'repo = "o/k"  # 비공개 저장소' in t2 and t2.count("\n") == text.count("\n")
+    assert 'repo = "o/k"  # 비' in t2 and t2.count("\n") == text.count("\n")             # 주석 유지
     t3 = m.approve_text(t2, ["GJ", "GC"], "D-199", "기관 회신 2026-12-01")
     import tomllib
     before, raw = tomllib.loads(text), tomllib.loads(t3)
@@ -147,11 +147,17 @@ def test_65_push_package_local_bare(tmp_path, monkeypatch):
 
 
 def test_main_repo_never_tracks_packages():
-    tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files", "data/private", "data/marts/v2/korail_3b"],
+    """D-123 뒤: 운영사 꾸러미(data/private)는 계속 커밋하지 않고, 3-B 는 stop_times.parquet 하나만 커밋할 수 있다."""
+    tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files", "data/private"],
                              capture_output=True, text=True).stdout.split()
     assert tracked == []
-    r = subprocess.run(["git", "-C", str(ROOT), "check-ignore", "-q", "data/private/k3b_repos/korail/x.parquet"])
-    assert r.returncode == 0
+    k3b = subprocess.run(["git", "-C", str(ROOT), "ls-files", "data/marts/v2/korail_3b"],
+                         capture_output=True, text=True).stdout.split()
+    assert set(k3b) <= {"data/marts/v2/korail_3b/stop_times.parquet"}
+    for f, ignored in (("data/private/k3b_repos/korail/x.parquet", True), ("data/marts/v2/korail_3b/stations.csv", True),
+                       ("data/marts/v2/korail_3b/stop_times.parquet", False)):
+        r = subprocess.run(["git", "-C", str(ROOT), "check-ignore", "-q", f])
+        assert (r.returncode == 0) is ignored, f
 
 
 # ---------------------------------------------------------------------- 앱

@@ -678,8 +678,8 @@ def _secrets() -> dict:
 
 @st.cache_resource(show_spinner=False)
 def _k3b_source():
-    """D-112: 로컬 개발 모드 = 로컬 정차표 그대로, 공개 모드 = 정책(config/data_release.toml)을 통과한 노선만 받음.
-    공개 모드는 로컬 3-B 파일을 읽지 않는다 (fail-closed). 실패 이유는 일반 코드로만 남는다."""
+    """D-112: 로컬 개발 모드 = 로컬 정차표 그대로, 공개 모드 = 정책(config/data_release.toml)을 통과한 노선만.
+    D-123: 정차표가 이 저장소에 커밋돼 있으면 공개 모드도 그 파일을 쓰되, 정책을 통과한 노선 행만 (fail-closed 유지)."""
     if _DR.resolve_mode(ROOT) == "local":
         return _DR.resolve_k3b(ROOT, environ={_DR.ENV_MODE: "local"})
     return _DR.resolve_k3b(ROOT, secrets=_secrets(), environ={_DR.ENV_MODE: "public"})
@@ -3476,7 +3476,7 @@ H3_TOP10_SHARE, H3_PERM_MEAN = 87.5, 23.8
 # docs/v2/d116_verdict.md: 53 광역 확장 평가(3-B 켬 계산기, cand v4, 작업자 8개 동시), plan 1회 p95 — 같은 PC 연달아 1회 측정
 P95_V1, P95_FAST = 2.364, 1.672
 # 자동 테스트 수 = 이 패치(D-119b)를 적용한 뒤 사용자 PC 전체 pytest 결과 (패치 스크립트의 기대값과 같은 값)
-TEST_COUNT, TEST_AT = 651, "D-122"
+TEST_COUNT, TEST_AT = 656, "D-123"
 
 
 def _sec(title, sub=""):

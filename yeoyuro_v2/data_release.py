@@ -225,17 +225,43 @@ def _secret_token(secrets: Mapping | None, op: str) -> str | None:
         return None
 
 
+REPO_STOP_TIMES = Path("data") / "marts" / "v2" / "korail_3b" / "stop_times.parquet"   # D-123: 이 저장소에 커밋된 정차표
+
+
 def load_public(policy: Policy, secrets: Mapping | None,
-                http_get: Callable | None = None) -> K3BSource:
-    """public 모드: C1~C6 을 통과한 노선만. 정책에서 켜진 노선이 없는 운영사는 요청하지 않는다."""
+                http_get: Callable | None = None, repo_loader: Callable | None = None) -> K3BSource:
+    """public 모드: C1~C6 을 통과한 노선만. 정책에서 켜진 노선이 없는 운영사는 요청하지 않는다.
+    D-123: 운영사 repo 가 비어 있고 repo_loader 가 있으면(이 저장소에 정차표가 커밋됨) 내려받지 않고 그 파일을 쓴다.
+    정책 판정(C1~C3)·정차표 검사(C6)는 그대로 — 켜질 노선이 없으면 파일을 읽지도 않는다."""
     pv = preview_flag(secrets)
     want, why = policy_groups(policy, preview=pv)
     frames, got, requested = [], set(), []
+    repo_df = None
     for op in sorted(OPERATOR_GROUPS):
         need = want & OPERATOR_GROUPS[op]
         if not need:
             continue
         spec = policy.operators.get(op, {})
+        if not str(spec.get("repo", "")).strip() and repo_loader is not None:      # D-123: 저장소 안 파일
+            if repo_df is None:
+                try:
+                    repo_df = repo_loader()
+                except Exception:                        # noqa: BLE001
+                    repo_df = False
+            if repo_df is False or repo_df is None:
+                for g in need:
+                    why[g] = "config"
+                continue
+            df = repo_df[repo_df.group.isin(OPERATOR_GROUPS[op])].reset_index(drop=True)
+            bad = validate_stop_times(df, op)
+            if bad:
+                for g in need:
+                    why[g] = "schema"
+                LOG.warning("data_release operator=%s code=schema items=%s source=repo", op, ",".join(bad))
+                continue
+            frames.append(df[df.group.isin(need)])
+            got |= need
+            continue
         requested.append(op)
         body, code = fetch_operator(op, spec, _secret_token(secrets, op), http_get)
         if body is None:
@@ -272,4 +298,6 @@ def resolve_k3b(root: Path | None = None, secrets: Mapping | None = None, enviro
         has = (base / "data" / "marts" / "v2" / "korail_3b" / "stop_times.parquet").exists()
         return K3BSource("local", ALL_GROUPS if has else frozenset(), None,
                          {} if has else {g: "local_missing" for g in ALL_GROUPS})
-    return load_public(load_policy(policy_path or base / "config" / "data_release.toml"), secrets, http_get)
+    f = base / REPO_STOP_TIMES
+    loader = (lambda: pd.read_parquet(f)) if f.is_file() else None              # D-123
+    return load_public(load_policy(policy_path or base / "config" / "data_release.toml"), secrets, http_get, loader)
