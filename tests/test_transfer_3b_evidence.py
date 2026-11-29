@@ -41,11 +41,12 @@ def test_b_grade_uses_factor():
 
 
 def test_raw_and_detailed_mart_not_committed():
-    """P4: 원본 xlsx·열차별 상세 mart 는 저장소에 넣지 않는다 (재배포 권한 미확인)."""
+    """P4: 원본 xlsx 는 저장소에 넣지 않는다. D-123(사용자 결정): 3-B 는 정차표 stop_times.parquet 하나만 커밋할 수 있다."""
     import subprocess
     out = subprocess.run(["git", "-C", str(ROOT), "ls-files", "data/raw", "data/marts/v2/korail_3b"],
                          capture_output=True, text=True).stdout
-    assert ".xlsx" not in out and "korail_3b" not in out
+    assert ".xlsx" not in out
+    assert {l for l in out.split() if "korail_3b" in l} <= {"data/marts/v2/korail_3b/stop_times.parquet"}
     chk = subprocess.run(["git", "-C", str(ROOT), "check-ignore", "-q", "data/marts/v2/korail_3b/x.parquet"])
     assert chk.returncode == 0
 

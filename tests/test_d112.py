@@ -348,8 +348,12 @@ def _fresh_cache():
 
 @need_app
 def test_app_public_without_secrets_is_3a_only(monkeypatch):
+    """공개 모드에서 켜진 3-B 노선이 없을 때 = 3-A 만. D-123·공개 전환 뒤에는 실제 정책이 노선을 켜므로,
+    '켜진 노선 없음' 상태를 직접 만들어 같은 화면 규칙을 검사한다 (D-126)."""
     from streamlit.testing.v1 import AppTest
     monkeypatch.setenv(DR.ENV_MODE, "public")
+    off = DR.K3BSource("public", frozenset(), None, {g: "policy" for g in DR.ALL_GROUPS})
+    monkeypatch.setattr(DR, "resolve_k3b", lambda *a, **k: off)
     _fresh_cache()
     try:
         at = AppTest.from_file(str(APP), default_timeout=600)
