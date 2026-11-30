@@ -592,6 +592,8 @@ DEFAULTS = {
     # 넣어 실제로는 꺼진 채였다 (D-120 테스트에서 발견). 테스트 도구(app_harness·49)는 끔에서 시작한다.
     "ext_on": True,
     "ext_result": None,
+    "fast_pick": None,          # D-128: 빠른 도착 모드 메인 표시 경로 판정 (검색할 때 계산)
+    "ext_service": None,
     "ext_query": None,
     "ext_flash": None,
 }
@@ -862,6 +864,16 @@ def _ext_current():
     if st.session_state.get("ext_query") != _query_sig():
         return None
     return st.session_state.get("ext_result")
+
+
+def _fast_current():
+    """D-128: 지금 입력으로 계산된 '광역철도 포함 경로가 메인' 판정만 (아니면 None). 메인 표시 경로는 이 하나로 정한다."""
+    pk = st.session_state.get("fast_pick")
+    if pk is None or not pk.promoted or _ext_current() is None:
+        return None
+    if st.session_state.get("route_query") != _query_sig():
+        return None
+    return pk
 
 
 def _route_lines_text(ev) -> str:
@@ -1694,14 +1706,15 @@ def build_route_congestion_profile(scorer, path, time_bin=None, edge_congestion=
     return [s for s in segments if len(s["stations"]) >= 2]
 
 
-def render_route_congestion_profile(ev, time_alt=None, key=None):
-    """추천 경로의 예상 혼잡도 흐름을 하나의 그래프로 그린다."""
+def render_route_congestion_profile(ev, time_alt=None, key=None, segs=None):
+    """추천 경로의 예상 혼잡도 흐름을 하나의 그래프로 그린다.
+    segs: 미리 만든 구간 계열 (D-128 광역 포함 메인 경로 — 혼잡도가 있는 1~9호선 구간만)."""
     import plotly.graph_objects as go
 
     try:
         scorer = _current_scorer()
-        cur_segs = build_route_congestion_profile(scorer, ev["path"],
-                                                  edge_congestion=ev.get("edge_congestion"))
+        cur_segs = segs if segs is not None else build_route_congestion_profile(
+            scorer, ev["path"], edge_congestion=ev.get("edge_congestion"))
     except Exception:
         return
     if not cur_segs:
@@ -2023,6 +2036,7 @@ def page_route():
         st.session_state["route_fallback"] = fallback
         st.session_state["route_query"] = _query_sig()
         st.session_state["ts_handoff"] = None          # 새 검색이면 예전 시간 비교 인계는 무효
+        st.session_state["fast_pick"] = None           # D-128: 아래 광역 계산 뒤에 다시 판정
 
     if ready and do_search and ext_on():
         hhmm = "%02d:%02d" % (st.session_state["q_time"].hour, st.session_state["q_time"].minute)
@@ -2035,6 +2049,22 @@ def page_route():
                 _PV.LOGGER.warning("extension plan failed: %s->%s %s", o, d_, sd, exc_info=True)
         st.session_state["ext_result"] = plan
         st.session_state["ext_query"] = _query_sig()
+        st.session_state["ext_service"] = sd
+        # D-128: 빠른 도착 모드 — 1~9호선 추천 경로를 광역 경로와 **같은 평가기·같은 시각**으로 다시 평가해
+        #   첫 열차 대기 포함 기대 도착으로 비교한다 (saving_min 은 첫 대기 제외라 쓰지 않음). 실패하면 승격 안 함.
+        res_ = st.session_state.get("route_result")
+        pick = None
+        if not ko_only and res_ and res_.get("ok") and plan is not None:
+            base_total = None
+            if st.session_state["q_mode"] in _KA.FAST_PROMOTE_MODES and plan.status == "ok":
+                try:
+                    base_total = get_ext_planner(sd.timetable_day_type, str(sd.date), k3b_on()).total_min(
+                        res_["recommended"]["path"], sd)
+                except Exception:                            # noqa: BLE001
+                    base_total = None
+            pick = _KA.fast_pick(st.session_state["q_mode"], ext_on(), plan, base_total,
+                                 fallback=bool(st.session_state.get("route_fallback")))
+        st.session_state["fast_pick"] = pick
 
     # 결과가 지금 입력(출발·도착·날짜·시각·모드)으로 계산된 것인지. 다르면 결과·CTA·하이라이트를 숨긴다.
     sstate = _search_state()                             # D-127: before / stale / fresh
@@ -2050,6 +2080,8 @@ def page_route():
             res = st.session_state.get("route_result")
             if res and res.get("ok") and not stale:
                 path = res["recommended"]["path"]
+                if _fast_current() is not None:             # D-128: 메인 표시 경로 = 광역철도 포함 경로
+                    path = _ext_current().best.path
             elif ko_only:
                 xp = _ext_current()
                 if xp is not None and xp.best is not None:
@@ -2237,6 +2269,92 @@ def _cta_go(handoff: dict):
     _go("경로 추천", "출발 시간 비교")
 
 
+def _hm_min(x: str | None) -> float | None:
+    try:
+        h, m = str(x).split(":")[:2]
+        return int(h) * 60 + int(m)
+    except Exception:                                    # noqa: BLE001
+        return None
+
+
+def ext_segments(b) -> list:
+    """D-128: 광역 포함 경로(CandidateView) → render_timeline 이 읽는 segment 목록. 값은 엔진·검증 결과 그대로.
+    정거장 = 경로 노드의 노선별 연속 구간, 구간 시간 = 시각표 열차 승차~하차(구간 수가 같을 때만), 환승 대기 = 다음 열차 대기."""
+    runs = []
+    for n in b.path:
+        ln, nm = n.split("_", 1)[0], n.split("_", 1)[1].split("@")[0]
+        ln = "GJ" if ln == "GJC" else ln
+        if runs and runs[-1]["line"] == ln:
+            if runs[-1]["stations"][-1] != nm:
+                runs[-1]["stations"].append(nm)
+        else:
+            runs.append({"line": ln, "stations": [nm]})
+    legs, rides = list(b.legs), list(b.rides)
+    use_runs = len(runs) == len(legs)
+    segs = []
+    for i, lg in enumerate(legs):
+        if i:
+            segs.append({"kind": "transfer", "at": lg.board, "from_line": legs[i - 1].line, "to_line": lg.line,
+                         "minutes": None,
+                         "wait_min": rides[i].wait_min if len(rides) == len(legs) else None})
+        sts = runs[i]["stations"] if use_runs else [lg.board, lg.alight]
+        mins = None
+        if len(rides) == len(legs):
+            a, d = _hm_min(rides[i].dep), _hm_min(rides[i].arr)
+            if a is not None and d is not None:
+                mins = (d - a) % (24 * 60)
+        segs.append({"kind": "ride", "line": lg.line, "from": lg.board, "to": lg.alight,
+                     "n_stops": max(len(sts) - 1, 1), "minutes": mins, "max_congestion": lg.max_congestion,
+                     "stations": sts, "direction_label": ""})
+    return segs
+
+
+def ext_profile_segs(b, sd) -> list:
+    """D-128: 광역 포함 메인 경로의 구간별 예상 혼잡도 = 혼잡도 자료가 있는 1~9호선 구간만.
+    같은 평가기(plan 과 같은 시각)로 경로를 다시 평가한 구간 값을 쓰고, 광역 구간은 0% 로 그리거나 잇지 않는다."""
+    from yeoyuro_v2 import time_dependent as _td
+    P = get_ext_planner(sd.timetable_day_type, str(sd.date), k3b_on())
+    m = float(sd.minute)
+    tr = P.on.evaluator(_td.bin_index_of(m)).evaluate(list(b.path), m, keep_trace=True).trace
+    ec = {(t.u, t.v): t.congestion for t in tr if t.kind == "ride"}
+    scorer = _current_scorer()
+    nodes = set(scorer.ride["from_node"]) | set(scorer.ride["to_node"])
+    out, cur = [], []
+    for n in list(b.path) + [None]:
+        if n is not None and n in nodes:
+            cur.append(n)
+            continue
+        if len(cur) >= 2:
+            try:
+                out += build_route_congestion_profile(scorer, cur, edge_congestion=ec)
+            except Exception:                            # noqa: BLE001
+                pass
+        cur = []
+    return out
+
+
+def ext_kpi_card(title: str, b, o, d_):
+    """D-128: 광역철도 포함 경로가 메인일 때의 핵심 KPI. 예상 소요시간(첫 대기 제외)·예상 도착(첫 대기 포함 기대값)·
+    시각표 기준 도착을 구분하고, 전체 경로 혼잡도는 '미확인' (확인된 구간 최대는 보조)."""
+    lines = " + ".join(dict.fromkeys(line_label(lg.line) for lg in b.legs))
+    known = [lg.max_congestion for lg in b.legs if not lg.korail and lg.max_congestion is not None]
+    with st.container(border=True):
+        st.markdown("**%s**" % title)
+        st.caption("%s → %s · %s · 환승 %d회 · 예상 %d분 · %s"
+                   % (o, d_, lines, b.transfers, round(b.expected_min), _KA.FAST_MAIN_LEAD))
+        c = st.columns(5)
+        c[0].metric(_UT.TERM_TIME, "%.0f분" % b.expected_min, help=_UT.TIME_HELP)
+        c[1].metric(_UT.TERM_ARRIVE, b.expected_arrive or "-", help=_UT.ARRIVE_HELP)
+        if b.train_arrive:
+            c[1].caption("시각표 기준 %s" % b.train_arrive, help=_KA.BASIS_TIMETABLE)
+        c[2].metric(_UT.TERM_MAX, "미확인", help=_KA.FAST_UNKNOWN_NOTE)
+        if known:
+            c[2].caption("확인된 구간 최대 %.0f%%" % max(known))
+        c[3].metric(_UT.TERM_TRANSFER, "%d회" % b.transfers)
+        c[4].metric(_UT.TERM_EXP100, "미확인", help=_KA.FAST_UNKNOWN_NOTE)
+        st.caption(_KA.FAST_UNKNOWN_NOTE)
+
+
 def _render_route_result(result, fallback, o, d_, plan=None, ext_searched=False):
     """경로 결과 (D-119 정보 순서): ① 검색 조건 + 혼잡 진단 결론 ② 핵심 KPI ③ 광역철도 비교(켰을 때)
     ④ 상세 이동 경로 ⑤ 출발 시간 대안·다른 경로 ⑥ 구간별 예상 혼잡도 ⑦ 계산 기준과 데이터 한계.
@@ -2261,34 +2379,69 @@ def _render_route_result(result, fallback, o, d_, plan=None, ext_searched=False)
     h1.subheader("추천 결과")
     h2.markdown("<div style='text-align:right;padding-top:14px' class='yc-cond'>%s</div>" % mode_name,
                 unsafe_allow_html=True)
+    # D-128: 메인 표시 경로 하나 (빠른 도착 모드에서 광역 포함 경로가 같은 기준으로 더 빠를 때만 광역)
+    pick = _fast_current()
+    main_ext = plan.best if (pick is not None and plan is not None) else None
+    base_lines = " + ".join(dict.fromkeys(line_label(sg["line"]) for sg in rec["segments"] if sg.get("kind") == "ride"))
     c = None if fallback else counterfactual_for(o, d_)
-    if c is not None:
+    if main_ext is not None:
+        # 1~9호선 기준 연구 판정(Time·Route·Dual·Calm·Structural)은 그대로, 대상을 분명히 (광역 경로의 진단이 아님)
+        st.markdown(note_card(_KA.FAST_MAIN_TITLE, _KA.FAST_MAIN_BODY), unsafe_allow_html=True)
+        if c is not None or result.get("time_shift") is not None:
+            with st.expander("1~9호선 기준 혼잡 진단 보기"):
+                st.caption("1~9호선 추천 경로(%s) 기준 진단입니다." % base_lines)
+                if c is not None:
+                    render_verdict(c)
+                else:
+                    render_time_shift_advice(result["time_shift"])
+    elif c is not None:
         render_verdict(c)
     elif result.get("time_shift") is not None:
         render_time_shift_advice(result["time_shift"])
 
     # ② 핵심 KPI
-    route_kpi_card("%s 모드 추천" % MODE_LABEL[st.session_state["q_mode"]], rec, o, d_)
+    if main_ext is not None:
+        ext_kpi_card("%s 모드 추천" % MODE_LABEL[st.session_state["q_mode"]], main_ext, o, d_)
+    else:
+        route_kpi_card("%s 모드 추천" % MODE_LABEL[st.session_state["q_mode"]], rec, o, d_)
 
     # ③ 광역철도 비교 (켰을 때만)
     if ext_on():
-        render_ext_section(plan, ext_searched, rec)
+        render_ext_section(plan, ext_searched, rec, promoted=main_ext is not None)
 
     # ④ 상세 이동 경로
     st.markdown("#### 상세 이동 경로")
     with st.container(border=True):
-        render_timeline(rec["segments"], car_hints(rec))
-        if rec.get("event_risk_min"):
-            st.caption("이벤트 영향으로 혼잡 반영 환산시간 +%.1f분 가산" % rec["event_risk_min"])
+        if main_ext is not None:
+            render_timeline(ext_segments(main_ext))
+            st.caption(_KA.BASIS_TIMETABLE)
+        else:
+            render_timeline(rec["segments"], car_hints(rec))
+            if rec.get("event_risk_min"):
+                st.caption("이벤트 영향으로 혼잡 반영 환산시간 +%.1f분 가산" % rec["event_risk_min"])
 
     # ⑤ 구간별 예상 혼잡도 (D-119a: 출발 시간·다른 경로보다 위)
     st.markdown("#### 구간별 예상 혼잡도")
     with st.container(border=True):
-        render_route_congestion_profile(rec, result.get("time_alternative"), key="profile_recommended")
+        if main_ext is not None:
+            try:
+                psegs = ext_profile_segs(main_ext, st.session_state.get("ext_service") or plan.service)
+            except Exception:                            # noqa: BLE001
+                psegs = []
+            if psegs:
+                render_route_congestion_profile({"path": main_ext.path, "edge_congestion": {},
+                                                 "segments": ext_segments(main_ext)},
+                                                None, key="profile_recommended", segs=psegs)
+            st.caption("혼잡도 자료가 제공되는 구간만 표시합니다. 미확인 구간(%s)은 혼잡도 평가에 포함하지 않습니다."
+                       % ", ".join(dict.fromkeys(line_label(lg.line) for lg in main_ext.legs if lg.korail)))
+        else:
+            render_route_congestion_profile(rec, result.get("time_alternative"), key="profile_recommended")
         st.caption(CONG_PROFILE_NOTE)
 
     # ⑥ 출발 시간 대안 · 다른 경로
     st.markdown("#### 출발 시간과 다른 경로")
+    if main_ext is not None:
+        st.caption("아래 출발 시간·다른 경로 비교는 1~9호선 추천 경로(%s) 기준입니다." % base_lines)
     if c is not None:
         render_time_cta(c)
         if c["type"] not in ("calm", "invalid"):
@@ -2546,8 +2699,13 @@ def _ext_card_html(kicker, big, sub, lines_html, rows, foot, kcolor):
             % (kcolor, kicker, big, sub, lines_html, rows_html, foot))
 
 
-def render_ext_section(plan, searched, rec):
-    """UI-08: 1~9호선 추천과 광역 포함 경로를 나란히. 상세 표·열차번호·계산 기준은 펼침 안에 그대로."""
+CURRENT_TAG = "<span class='yc-tag' style='background:#E8F0FA;color:%s;margin-left:6px'>현재 추천</span>" % PRIMARY
+
+
+def render_ext_section(plan, searched, rec, promoted: bool = False):
+    """UI-08: 1~9호선 추천과 광역 포함 경로를 나란히. 상세 표·열차번호·계산 기준은 펼침 안에 그대로.
+    D-128: 좌우 배치는 그대로, 지금 메인으로 고른 경로에만 '현재 추천'. 광역 경로가 메인이면 왼쪽 이름은
+    '1~9호선 추천 경로' (광역 엔진의 1~9호선 최단 비교 경로와 실제로 같을 때만 '1~9호선 최단 경로')."""
     st.markdown("#### 광역철도 포함 경로와 비교")
     b = getattr(plan, "best", None)
     if plan is None or plan.status != "ok" or b is None:
@@ -2558,21 +2716,32 @@ def render_ext_section(plan, searched, rec):
         line_badges(sg["line"]) for sg in rec["segments"] if sg.get("kind") == "ride"))
     lines_ext = " → ".join(dict.fromkeys(line_badges(lg.line) for lg in b.legs))
     unknown = any(lg.korail for lg in b.legs)
+    if promoted:
+        same = list(getattr(plan, "baseline_path", None) or []) == list(rec.get("path") or [])
+        left_title = "1~9호선 최단 경로" if same else "1~9호선 추천 경로"
+        left_foot, right_foot = "혼잡도 확인 가능 경로", "소요시간 중심으로 탐색한 경로"
+        right_title = "광역철도 포함 경로" + CURRENT_TAG
+        lcol, rcol = MUTED, PRIMARY
+    else:
+        left_title = "%s 추천" % MODE_OPTION_LABEL[st.session_state["q_mode"]] + CURRENT_TAG
+        left_foot, right_foot = "혼잡도를 고려한 1~9호선 추천 경로", "소요시간 중심으로 탐색한 대안 경로"
+        right_title = "광역철도 포함 대안"
+        lcol, rcol = PRIMARY, MUTED
     left = _ext_card_html(
-        "%s 추천" % MODE_OPTION_LABEL[st.session_state["q_mode"]], "%.0f분" % rec["actual_time_min"],
+        left_title, "%.0f분" % rec["actual_time_min"],
         "%s 도착 기대" % (ts["arrive"] if ts else "-"), lines_rec,
         ["환승 %d회" % rec["transfer_count"],
          "<span style='color:%s'>최대 예상 혼잡도 %.0f%%</span>" % (OK if (rec["max_congestion"] or 0) < 80 else
                                                                (WARNC if (rec["max_congestion"] or 0) < 130 else BAD),
                                                                rec["max_congestion"] or 0)],
-        "혼잡도를 고려한 1~9호선 추천 경로", PRIMARY)
+        left_foot, lcol)
     right = _ext_card_html(
-        "광역철도 포함 대안", "%.0f분" % b.expected_min,
+        right_title, "%.0f분" % b.expected_min,
         "%s 도착 예상" % (b.train_arrive or b.expected_arrive or "-"), lines_ext,
         ["환승 %d회" % b.transfers,
          ("<span class='yc-tag yc-tag-unk'>혼잡도 미확인 구간 포함</span>" if unknown else
           "최대 예상 혼잡도 %.0f%%" % max([lg.max_congestion or 0 for lg in b.legs] or [0]))],
-        "소요시간 중심으로 탐색한 대안 경로", MUTED)
+        right_foot, rcol)
     c1, c2 = st.columns(2)
     c1.markdown(left, unsafe_allow_html=True)
     c2.markdown(right, unsafe_allow_html=True)
@@ -3598,7 +3767,7 @@ H3_TOP10_SHARE, H3_PERM_MEAN = 87.5, 23.8
 # docs/v2/d116_verdict.md: 53 광역 확장 평가(3-B 켬 계산기, cand v4, 작업자 8개 동시), plan 1회 p95 — 같은 PC 연달아 1회 측정
 P95_V1, P95_FAST = 2.364, 1.672
 # 자동 테스트 수 = 이 패치(D-119b)를 적용한 뒤 사용자 PC 전체 pytest 결과 (패치 스크립트의 기대값과 같은 값)
-TEST_COUNT, TEST_AT = 667, "D-127"
+TEST_COUNT, TEST_AT = 692, "D-128"
 
 
 def _sec(title, sub=""):

@@ -1,0 +1,78 @@
+{
+ "date": "2026-11-30",
+ "times": [
+  "08:00",
+  "12:30",
+  "18:00"
+ ],
+ "n_per_time": 60,
+ "eps_min": 0.05,
+ "allow_ar": true,
+ "n_fast": 183,
+ "n_fast_status_ok": 34,
+ "n_promoted": 30,
+ "n_promoted_ar": 8,
+ "n_blocked_saving_positive": 4,
+ "reasons_fast": {
+  "not_korail": 149,
+  "promoted": 30,
+  "not_faster": 4
+ },
+ "user_cases": {
+  "왕십리→대치 12:30": {
+   "want": true,
+   "got": true
+  },
+  "왕십리→도곡 12:30": {
+   "want": true,
+   "got": true
+  },
+  "노량진→이수 12:30": {
+   "want": false,
+   "got": false
+  }
+ },
+ "max_reeval_diff_min": 0.04999999999997584,
+ "checks": {
+  "A1 승격 = 같은 기준으로 더 빠름": true,
+  "A2 미승격 ok 사례 = 더 빠르지 않음/비교 불가": true,
+  "A4 사용자 사례": true,
+  "A5 혼잡 회피 모드 승격 0건": true,
+  "A6 다시 평가한 1~9호선 소요 = 앱 값(±0.1분)": true
+ },
+ "pass": true,
+ "blocked_examples": [
+  {
+   "time": "08:00",
+   "o": "옥수",
+   "d": "암사역사공원",
+   "saving_min": 3.8,
+   "base_total": 41.72,
+   "ext_total": 43.95
+  },
+  {
+   "time": "12:30",
+   "o": "양천향교",
+   "d": "마포구청",
+   "saving_min": 2.01,
+   "base_total": 33.97,
+   "ext_total": 34.46
+  },
+  {
+   "time": "12:30",
+   "o": "장암",
+   "d": "을지로4가",
+   "saving_min": 0.01,
+   "base_total": 57.43,
+   "ext_total": 57.42
+  },
+  {
+   "time": "18:00",
+   "o": "이촌",
+   "d": "양평",
+   "saving_min": 3.6,
+   "base_total": 32.43,
+   "ext_total": 32.5
+  }
+ ]
+}

@@ -66,6 +66,16 @@ REFERENCE_TITLE = "참고 경로"
 # 엔진(korail_engine)의 recommendation_status 표시는 그대로 두고, 이 층(ExtensionPlanner)에서만 고른다 —
 # 연구 재현용 평가 도구(53·54)는 ar_confirmed=False(기본, D-105 원래 규칙)로 예전 결과를 그대로 다시 만든다.
 AR_CONFIRMED_APP = True
+# D-128 (사용자 결정 2026-11-30): 빠른 도착 우선 모드에서만, 확정 추천 가능한 광역철도 포함 경로가
+# 같은 평가기·같은 시각 기준 '첫 열차 대기 포함 기대 도착'으로 1~9호선 추천 경로보다 빠르면 메인 추천으로 표시한다.
+# 동률(차이 ≤ 허용 오차)이면 1~9호선 경로. 허용 오차는 부동소수점·반올림 잡음만 거르는 값(3초)이지 최소 개선 조건이 아니다.
+FAST_PROMOTE_MODES = ("fast",)
+FAST_PROMOTE_EPS_MIN = 0.05
+FAST_PROMOTE_AR = True            # D-121 로 공항철도도 확정 추천 후보. False 로 두면 공항철도 구간 경로는 메인으로 올리지 않음
+FAST_MAIN_TITLE = "소요시간을 우선하여 추천한 경로입니다"
+FAST_MAIN_BODY = "일부 광역철도 구간은 혼잡도 자료가 없어 전체 경로의 혼잡 회피 가능성을 판단할 수 없습니다."
+FAST_MAIN_LEAD = "광역철도를 포함한 경로를 안내합니다."
+FAST_UNKNOWN_NOTE = "일부 광역철도 구간의 혼잡도 자료가 없어 전체 경로의 혼잡도는 확인할 수 없습니다."
 AR_REVISION_NOTE = " (2026-10-23 개정 반영 여부 미확인)"   # D-121: 확정 추천이 되어도 시각표 기준일 주의는 그대로
 AR_REFERENCE = ("공항철도 2025-12-29 시각표 기준 (2026-10-23 개정 반영 여부 미확인) — 열차 연결은 계산했지만 "
                 "현행 시각표로 확인한 확정 추천이 아닙니다.")
@@ -370,6 +380,7 @@ class CandidateView:
     timetable_valid_from: dict = field(default_factory=dict)
     freshness_status: str = ""
     recommendation_status: str = ""
+    expected_total_min: float | None = None   # D-128: 첫 열차 대기 포함 기대 도착까지 (= 엔진 arrive_min − 출발)
 
     @property
     def is_reference(self) -> bool:
@@ -389,6 +400,7 @@ class ExtensionPlan:
     excluded_train: Counter = field(default_factory=Counter)    # 열차 단위 제외(연결 불가·미확인) 사유별 수
     reference: CandidateView | None = None   # 3B-3: 확정 추천보다 빠른(또는 확정 추천이 없을 때) 공항철도 '참고 경로'
     status_3b: str = "off"                   # on / unavailable / off
+    baseline_path: list | None = None        # D-128: baseline_min 을 낸 1~9호선 경로 ('1~9호선 최단 경로' 이름은 같을 때만)
 
     @property
     def main_reason(self) -> str | None:
@@ -545,7 +557,8 @@ class ExtensionPlanner:
             lines_3b=tuple(getattr(q, "lines_3b", ()) or ()),
             timetable_valid_from=dict(getattr(q, "timetable_valid_from", {}) or {}),
             freshness_status=getattr(q, "freshness_status", "") or "",
-            recommendation_status=("" if self.ar_confirmed else (getattr(q, "recommendation_status", "") or "")))
+            recommendation_status=("" if self.ar_confirmed else (getattr(q, "recommendation_status", "") or "")),
+            expected_total_min=float(q.arrive_min - minute))
 
     def router_3a(self):
         """D-110 V5: 3-A 켬 계산기 (include_korail=True, include_3b=False). 처음 부를 때 만든다."""
@@ -596,11 +609,12 @@ class ExtensionPlanner:
                 v = self._view(q, ev, m, with_congestion=True)
                 best = v
             cands.append(v)
-        baseline = None
+        baseline, baseline_path = None, None
         if origin not in self._only and dest not in self._only:
             try:
                 b = self.off.evaluate_od(origin, dest, m)
                 baseline = float(b[0].actual_time_min) if b else None
+                baseline_path = list(b[0].path) if b else None
             except Exception:                            # noqa: BLE001 — 기준값은 참고용
                 baseline = None
         if best is None:
@@ -610,7 +624,20 @@ class ExtensionPlanner:
         else:
             status = "ok"
         return ExtensionPlan(origin, dest, service, status, best, baseline, cands, excluded_engine, excluded_train,
-                             reference=reference, status_3b=self.on.status_3b)
+                             reference=reference, status_3b=self.on.status_3b, baseline_path=baseline_path)
+
+    def total_min(self, path: list, service: ServiceDay) -> float | None:
+        """D-128: 아무 경로나 plan() 과 **같은 평가기·같은 시각**으로 평가한 첫 대기 포함 기대 소요 (도착 − 출발).
+        1~9호선 추천 경로를 광역 포함 경로와 같은 기준으로 비교하는 데 쓴다. 평가할 수 없거나 운행 없음이면 None."""
+        m = float(service.minute)
+        try:
+            r = self.on.evaluator(td.bin_index_of(m)).evaluate(list(path), m)
+        except Exception:                                # noqa: BLE001 — 비교할 수 없으면 승격하지 않는다
+            return None
+        if getattr(r, "no_service_reason", None):
+            return None
+        t = float(r.arrive_min - m)
+        return t if t == t else None
 
 
 # ---------------------------------------------------------------------- 노선도 (B5)
@@ -660,3 +687,49 @@ def map_overlay(workbook: Path) -> dict:
     out["b_labels"] = lb[lb.station_key.isin(new_b)].reset_index(drop=True)
     out["b_new_stations"] = new_b
     return out
+
+
+# ---------------------------------------------------------------------- D-128 빠른 도착 메인 추천
+@dataclass
+class FastPick:
+    """빠른 도착 모드 메인 표시 경로 판정. promoted=True 면 광역철도 포함 경로(best)가 메인."""
+    promoted: bool
+    reason: str                        # promoted / mode / ext_off / no_plan / not_korail / reference / ar_excluded /
+                                       # not_connected / fallback / no_compare / not_faster
+    base_total_min: float | None = None
+    ext_total_min: float | None = None
+
+    @property
+    def gain_min(self) -> float | None:
+        if self.base_total_min is None or self.ext_total_min is None:
+            return None
+        return self.base_total_min - self.ext_total_min
+
+
+def fast_pick(mode: str, ext_enabled: bool, plan, base_total_min: float | None, fallback: bool = False,
+              eps: float = FAST_PROMOTE_EPS_MIN, allow_ar: bool = FAST_PROMOTE_AR) -> FastPick:
+    """D-128 판정 (순수 함수). 확정 추천 적격성(열차 연결 확인·참고 경로 아님)은 ExtensionPlanner 그대로,
+    비교 기준 = 같은 평가기의 첫 대기 포함 기대 도착. 비교할 수 없으면 언제나 1~9호선 추천 유지."""
+    if mode not in FAST_PROMOTE_MODES:
+        return FastPick(False, "mode")
+    if not ext_enabled:
+        return FastPick(False, "ext_off")
+    if fallback:
+        return FastPick(False, "fallback")
+    b = getattr(plan, "best", None)
+    if plan is None or b is None or getattr(plan, "status", "") != "ok":
+        return FastPick(False, "no_plan" if b is None else "not_korail")
+    if not b.korail:
+        return FastPick(False, "not_korail")
+    if b.is_reference:
+        return FastPick(False, "reference")
+    if b.status != CONNECT_OK:
+        return FastPick(False, "not_connected")
+    if not allow_ar and any(lg.line == "AR" for lg in b.legs):
+        return FastPick(False, "ar_excluded")
+    ext = b.expected_total_min
+    if base_total_min is None or ext is None:
+        return FastPick(False, "no_compare", base_total_min, ext)
+    if base_total_min - ext > eps:
+        return FastPick(True, "promoted", base_total_min, ext)
+    return FastPick(False, "not_faster", base_total_min, ext)
