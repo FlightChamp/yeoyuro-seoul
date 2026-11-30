@@ -241,7 +241,9 @@ def test_stale_after_input_change(what):
     _no_exc(at)
     assert not _cta(at), "조건이 바뀌었는데 CTA 가 남아 있음"
     assert not at.metric, "조건이 바뀌었는데 이전 결과 metric 이 남아 있음"
-    assert any("조건" in w.value and "추천 경로 찾기" in w.value for w in at.warning)
+    import html                                 # D-127: 경고 한 줄 → 제목·설명 안내 카드 (markdown)
+    assert any("검색 조건이 변경되었습니다" in m.value and "추천 경로 찾기" in html.unescape(m.value)
+               for m in at.markdown)
     # stale 상태에서 시간 비교로 가도 자동 계산하지 않는다
     at.session_state["view_route"] = "출발 시간 비교"
     at.run()

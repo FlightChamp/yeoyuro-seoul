@@ -260,7 +260,12 @@ st.markdown(f"""
 
   /* ---------- 사이드바: 네이비 + 선택 메뉴만 골드 ---------- */
   section[data-testid="stSidebar"] {{ background: {PRIMARY}; border-right: 1.5px solid {SECONDARY}; }}
-  section[data-testid="stSidebar"] > div {{ background: {PRIMARY}; min-height: 100vh; }}
+  /* D-127: 첫 번째 div(내용)에만. '> div' 전체에 주면 사이드바 폭 조절 손잡이까지 100vh 가 되어
+     앱 화면(stAppViewContainer, 스크롤 숨김) 아래에 화면 한 장 높이의 숨은 공간이 생기고,
+     제목 링크를 누르면 브라우저가 그 공간으로 밀어 화면이 잘린 채 고정됐다. */
+  section[data-testid="stSidebar"] > div:first-child {{ background: {PRIMARY}; min-height: 100vh; }}
+  /* D-127: 서비스 화면에서는 제목 옆 링크(쇠사슬) 아이콘을 쓰지 않는다 (버그 자체는 위 규칙으로 해결) */
+  [data-testid="stHeaderActionElements"] {{ display: none !important; }}
   section[data-testid="stSidebar"] * {{ color: #E6EBF2 !important; }}
   section[data-testid="stSidebar"] h1 {{
       color: #FFFFFF !important; font-size: 1.45rem !important; margin-bottom: 0;
@@ -499,7 +504,10 @@ def _force_degrade() -> str:
     return os.environ.get("YEOYURO_FORCE_DEGRADE", "").strip().lower()
 
 
-STALE_NOTE = "검색 조건이 바뀌었어요. **[%s]** 를 다시 눌러 주세요."   # D-122 (예전 결과는 숨김)
+# D-127: 조건 변경 안내 = 제목·설명 분리형 카드 (예전 결과는 숨김). 검색 전 안내도 실제 버튼 이름으로 통일
+STALE_TITLE = "검색 조건이 변경되었습니다"
+STALE_BODY = "변경된 조건으로 경로를 확인하려면 '추천 경로 찾기'를 눌러 주세요."
+PRE_SEARCH_NOTE = "'추천 경로 찾기'를 누르면 검색 결과가 표시됩니다."
 
 
 def retime_with_v2(result, context: str = ""):
@@ -892,12 +900,11 @@ def render_ext_compare(base_ev, b, mode_label: str):
 
 def render_extension(plan, searched: bool, base_ev=None):
     """확장 카드 (A3~A7, C2~C5). 기존 결과 카드 아래에 따로 그린다. base_ev = 1~9호선 추천 경로 (있으면 비교 표, D-118)."""
+    if plan is None and not searched:                    # D-127: 검색 전에는 결과 영역(제목 포함)을 그리지 않는다
+        return
     st.markdown("#### 🚆 " + _KA.CARD_TITLE)
     if plan is None:
-        if searched:
-            st.warning("광역철도 포함 경로를 계산하지 못했습니다. 잠시 뒤 다시 검색해 주세요.")
-        else:
-            st.caption("[경로 검색] 을 누르면 광역철도 포함 경로도 함께 계산합니다.")
+        st.warning("광역철도 포함 경로를 계산하지 못했습니다. 잠시 뒤 다시 검색해 주세요.")
         return
     with st.container(border=True):
         if plan.service.late_night:                      # D-119c: 평소엔 숨김, 자정 뒤 입력(전날 운행일)일 때만
@@ -1011,7 +1018,17 @@ def _query_sig():
     s = st.session_state
     t = s.get("q_time")
     return (s.get("origin_station_key"), s.get("destination_station_key"), str(s.get("q_date")),
-            None if t is None else "%02d:%02d" % (t.hour, t.minute), s.get("q_mode"))
+            None if t is None else "%02d:%02d" % (t.hour, t.minute), s.get("q_mode"),
+            bool(s.get("ext_on")))                 # D-127: 광역 토글도 검색 조건 (켜고 끄면 결과가 달라짐)
+
+
+def _search_state() -> str:
+    """D-127: 지금 입력 기준 검색 상태. 'before' = 아직 검색 안 함, 'stale' = 예전 조건의 결과, 'fresh'.
+    route_query 는 [추천 경로 찾기] 를 누를 때 (일반 역·광역철도 전용역 모두) 그때의 서명으로 남는다."""
+    q = st.session_state.get("route_query")
+    if q is None:
+        return "before"
+    return "fresh" if q == _query_sig() else "stale"
 
 
 # --------------------------------------------------------------------------
@@ -1957,7 +1974,7 @@ def page_route():
         st.session_state["route_fallback"] = None
 
     # ---------- 경로 계산 ----------
-    #  지도를 그리기 **전에** 계산해야 [경로 검색] 한 번으로 하이라이트가 뜬다.
+    #  지도를 그리기 **전에** 계산해야 [추천 경로 찾기] 한 번으로 하이라이트가 뜬다.
     #  계산 뒤에 그리면 그 실행에서는 이전 결과(또는 없음)로 그려져 두 번 눌러야 한다.
     o = st.session_state["origin_station_key"]
     d_ = st.session_state["destination_station_key"]
@@ -2020,8 +2037,8 @@ def page_route():
         st.session_state["ext_query"] = _query_sig()
 
     # 결과가 지금 입력(출발·도착·날짜·시각·모드)으로 계산된 것인지. 다르면 결과·CTA·하이라이트를 숨긴다.
-    stale = (st.session_state.get("route_result") is not None
-             and st.session_state.get("route_query") != _query_sig())
+    sstate = _search_state()                             # D-127: before / stale / fresh
+    stale = sstate == "stale"
 
     # ---------- 오른쪽 노선도 ----------
     with right, st.container(border=True):
@@ -2060,20 +2077,22 @@ def page_route():
 
     if ko_only:                                          # 코레일 전용 역: 확장 카드만 (A5)
         st.markdown(note_card(_KA.NOT_IN_BASE_TITLE, _KA.NOT_IN_BASE), unsafe_allow_html=True)   # D-121 제목·설명 분리형
-        render_extension(_ext_current(), searched=st.session_state.get("ext_query") is not None)
+    # D-127: 검색 상태에 따른 결과 영역 — 일반 역·광역철도 전용역 같은 원칙
+    if sstate == "before":
+        st.caption(PRE_SEARCH_NOTE)
+        return
+    if sstate == "stale":                                # 예전 조건의 결과는 보이지 않는다 (실패 경고로 보이지도 않게)
+        st.markdown(note_card(STALE_TITLE, STALE_BODY), unsafe_allow_html=True)
+        return
+    if ko_only:
+        render_extension(_ext_current(), searched=True)
         return
     result = st.session_state.get("route_result")
     if result is None:
-        if do_search:
-            st.info("현재 조건에서는 프로젝트 범위 내 경로를 찾지 못했습니다. "
-                    "다른 구간이나 시각을 선택해 주세요.")
-        else:
-            st.caption("[%s] 를 누르면 결과가 표시됩니다." % SEARCH_LABEL)
+        st.info("현재 조건에서는 프로젝트 범위 내 경로를 찾지 못했습니다. "
+                "다른 구간이나 시각을 선택해 주세요.")
         if ext_on():
-            render_extension(_ext_current(), searched=bool(do_search))
-        return
-    if stale:
-        st.warning(STALE_NOTE % SEARCH_LABEL)              # D-122: 짧게
+            render_extension(_ext_current(), searched=True)
         return
     if _svc().late_night:                                # 심야 입력일 때만 (D-103 R7)
         st.caption("%s — 자정 뒤 입력은 전날 운행일의 시각표·혼잡 통계로 계산합니다. "
@@ -3069,49 +3088,150 @@ def page_event_scenario():
 # --------------------------------------------------------------------------
 # 페이지 2. 혼잡 조회
 # --------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# D-127: 역별 혼잡도 카드·표·노선 선택지 = 그래프와 같은 값 (시간대별 예상 혼잡도 = 조사 회차 중앙값)
+#   예전 카드의 '최대'는 조사 회차·시간대 칸 중 한 번 관측된 최고값(congestion_station_profile.max)이라
+#   그래프(중앙값)와 어긋났다 (예: 한성대입구 4호선 하행 184.5% vs 그래프 최고 139.0%).
+#   관측 최고치는 1~8호선에 한해 '조사 중 최고' 보조 줄로만 남긴다. 9호선(일반·급행)도 같은 기준으로 들어온다.
+# ---------------------------------------------------------------------------
+CONG_PEAK_THRESHOLD = 80.0                  # 04_build_congestion_mart.PEAK_DURATION_THRESHOLD 와 같은 값
+CONG_BIN0_MIN, CONG_BIN_W = 5 * 60 + 30, 30  # time_bin_index 0 = 05:30~06:00 (03_build_stg_congestion)
+CONG_AM = (7 * 60, 9 * 60 + 30)             # 03 의 is_am_peak 와 같은 범위 (시작 시각 기준)
+CONG_PM = (17 * 60, 19 * 60 + 30)           # 03 의 is_pm_peak
+OBS_MAX_LABEL = "조사 중 최고"
+CONG_BASIS_NOTE = ("카드·표의 값은 그래프와 같은 **시간대별 예상 혼잡도**(조사 회차의 중앙값) 기준입니다. "
+                   "'%s'는 조사 회차 가운데 한 번 관측된 가장 높은 값입니다 (1~8호선)." % OBS_MAX_LABEL)
+
+
+def line_icon_text(line_id) -> str:
+    """노선 아이콘 안 글자: 1~8호선 = 번호, 9호선 일반·급행 = 9 (구분은 옆 글자 '9호선 일반·급행'과 색으로)."""
+    x = str(line_id)
+    return "9" if x in ("9L", "9X") else x
+
+
+def line_radio_css(key: str, lines: list) -> str:
+    """D-127: 그 노선 선택 라디오(st-key-<key>) 안에서만, 선택지 순서대로 노선 색 원형 아이콘을 그린다.
+    Streamlit 라디오 선택지는 평문만 받으므로 CSS ::before 로 그린다. 모양은 경로 추천 '출발 ①⑨' 아이콘(.badge)과 같게.
+    선택지 i 는 (1) 그 선택지의 input value="i" 를 가진 label, (2) radiogroup 의 i+1 번째 자식 — 둘 중 하나로 찾는다."""
+    sc = ".st-key-%s [data-testid='stRadioGroup']" % key
+    out = ["%s [data-testid='stRadioOption'] [data-testid='stMarkdownContainer'] p::before {"
+           " display:inline-block; padding:1px 8px; margin-right:6px; border-radius:10px; color:#fff;"
+           " font-size:0.78rem; font-weight:600; line-height:1.45; vertical-align:1px; }" % sc]
+    for i, ln in enumerate(lines):
+        sel = ", ".join("%s %s [data-testid='stMarkdownContainer'] p::before" % (sc, x) for x in (
+            "label[data-testid='stRadioOption']:has(input[value='%d'])" % i,
+            "> :nth-child(%d) label[data-testid='stRadioOption']" % (i + 1)))
+        out.append("%s { content:'%s'; background:%s; }" % (sel, line_icon_text(ln),
+                                                              LINE_COLORS.get(str(ln), PRIMARY)))
+    return "<style>%s</style>" % "\n".join(out)
+
+
+def line_radio(lines: list, prefix: str, station: str) -> str:
+    """D-127: 노선 선택 라디오 (환승역만). 선택지 앞에 노선 색 원형 아이콘.
+    key 는 ASCII (역 이름 해시): 한글 key 는 Streamlit 이 CSS 클래스 이름에서 '-' 로 바꿔 역끼리 구분되지 않는다.
+    역마다 key 가 달라 한 역에서 고른 노선이 다른 역으로 넘어가지 않는다. 선택 기능·값(line_id)은 그대로."""
+    import hashlib
+    if len(lines) <= 1:
+        return lines[0]
+    key = "%s_%s" % (prefix, hashlib.md5(station.encode("utf-8")).hexdigest()[:10])
+    st.html(line_radio_css(key, lines))
+    return st.radio("노선", lines, horizontal=True, format_func=line_label, key=key)
+
+
+def station_cong_series(lookup: pd.DataFrame | None, station: str, day_type: str, line: str):
+    """(역, 요일, 노선) → (시간대 index × 방향 예상 혼잡도 표, index→시간대 이름).
+    그래프와 같은 값: 같은 역 이름의 여러 노드(지선 등)는 평균, 순서는 time_bin_index (자정 뒤 이름이 섞여도 바른 순서)."""
+    if lookup is None:
+        return None, {}
+    lk = lookup[(lookup["station_name"] == station) & (lookup["day_type"] == day_type)
+                & (lookup["line_id"].astype(str) == str(line))]
+    if lk.empty:
+        return None, {}
+    piv = lk.pivot_table(index="time_bin_index", columns="direction", values="congestion_median").sort_index()
+    labels = lk.drop_duplicates("time_bin_index").set_index("time_bin_index")["time_bin"].to_dict()
+    return piv, labels
+
+
+def cong_summary(col: pd.Series, labels: dict) -> dict:
+    """한 방향의 시간대별 예상 혼잡도 → 카드·표 값. 운행 시간대(값이 있는 칸)만, 동률이면 이른 시간대."""
+    v = col.dropna()
+    if v.empty:
+        return {}
+    i = int(v.idxmax())                          # idxmax = 처음 나온 최댓값 (index 오름차순 = 이른 시간대)
+    start = CONG_BIN0_MIN + v.index.to_numpy() * CONG_BIN_W
+    am, pm = v[(start >= CONG_AM[0]) & (start < CONG_AM[1])], v[(start >= CONG_PM[0]) & (start < CONG_PM[1])]
+    return {"max": float(v.max()), "peak_bin": labels.get(i, str(i)), "mean": float(v.mean()),
+            "dur_min": int((v >= CONG_PEAK_THRESHOLD).sum()) * CONG_BIN_W,
+            "am": float(am.mean()) if len(am) else float("nan"), "pm": float(pm.mean()) if len(pm) else float("nan")}
+
+
+def observed_max(prof: pd.DataFrame | None, station: str, day_type: str, line: str, direction: str):
+    """1~8호선 조사 회차 중 관측 최고치 (없으면 None — 9호선은 프로파일 자료가 없다)."""
+    if prof is None:
+        return None
+    r = prof[(prof["station_name"] == station) & (prof["day_type"] == day_type)
+             & (prof["line_id"].astype(str) == str(line)) & (prof["direction"] == direction)]
+    return None if r.empty else float(r["max_congestion"].max())
+
+
+def station_lines(lookup: pd.DataFrame | None, station: str, day_type: str) -> list:
+    """그 역·요일에 예상 혼잡도가 있는 노선 (1~9호선, 9호선은 일반·급행 따로)."""
+    if lookup is None:
+        return []
+    lk = lookup[(lookup["station_name"] == station) & (lookup["day_type"] == day_type)]
+    return sorted(lk["line_id"].astype(str).unique(), key=line_sort_key)
+
+
+@st.cache_data(show_spinner=False)
+def cong_top_table(day_type: str) -> pd.DataFrame:
+    """D-127: 최혼잡 구간 Top 표 = 역·노선·방향별 '최대 예상 혼잡도'(그래프 최고점) 순."""
+    lookup = load_mart("congestion_edge_lookup")
+    if lookup is None:
+        return pd.DataFrame()
+    lk = lookup[lookup["day_type"] == day_type].assign(line_id=lambda d: d["line_id"].astype(str))
+    g = (lk.groupby(["station_name", "line_id", "direction", "time_bin_index"])["congestion_median"].mean()
+         .dropna().reset_index())
+    tb = {ln: d.drop_duplicates("time_bin_index").set_index("time_bin_index")["time_bin"].to_dict()
+          for ln, d in lk.groupby("line_id")}           # 노선마다 시간대 이름 (9호선은 자정 뒤 이름이 다름)
+    rows = []
+    for (stn, ln, dr), x in g.groupby(["station_name", "line_id", "direction"]):
+        smy = cong_summary(x.set_index("time_bin_index")["congestion_median"], tb.get(ln, {}))
+        if smy:
+            rows.append({"line_id": ln, "station_name": stn, "direction": dr, **smy})
+    return pd.DataFrame(rows)
+
+
 def show_station_info(station_key: str):
     """선택한 역의 혼잡 정보. 환승역은 노선을 골라 하나씩 본다.
 
     환승역에서 방향만으로 묶으면 서로 다른 노선의 상·하행이 한 그래프에 섞여
     (이수 4호선/7호선처럼) 어느 노선인지 알 수 없다. 노선을 먼저 고르게 한다.
+    D-127: 표 값도 그래프와 같은 예상 혼잡도(중앙값) 기준, 9호선 포함, 노선 선택지에 노선 아이콘.
     """
-    prof = load_mart("congestion_station_profile")
     lookup = load_mart("congestion_edge_lookup")
-    if prof is None:
-        st.caption("혼잡도 프로파일이 없습니다.")
-        return
-    sub = prof[(prof["station_name"] == station_key) & (prof["day_type"] == "weekday")]
-    if sub.empty:
+    lines = station_lines(lookup, station_key, "weekday")
+    if not lines:
         st.caption("해당 역의 관측 데이터가 없습니다.")
         return
+    line = line_radio(lines, "info_line", station_key)
 
-    lines = sorted(sub["line_id"].astype(str).unique(), key=line_sort_key)
-    if len(lines) > 1:
-        line = st.radio("노선", lines, horizontal=True,
-                        format_func=line_label,
-                        key="info_line_%s" % station_key)
-    else:
-        line = lines[0]
-
-    one = sub[sub["line_id"].astype(str) == line].copy()
-    one["방향"] = one["direction"].map(DIRECTION_KO).fillna(one["direction"])
-    st.table(round1(one[["방향", "mean_congestion", "max_congestion",
-                         "peak_time_bin", "peak_duration_min"]]
-                    .rename(columns={"mean_congestion": "평균(%)",
-                                     "max_congestion": "최대(%)",
-                                     "peak_time_bin": "피크",
-                                     "peak_duration_min": "지속(분)"}))
-             .reset_index(drop=True))
-
-    if lookup is not None:
-        lk = lookup[(lookup["station_name"] == station_key)
-                    & (lookup["day_type"] == "weekday")
-                    & (lookup["line_id"].astype(str) == line)]
-        if not lk.empty:
-            piv = lk.pivot_table(index="time_bin", columns="direction",
-                                 values="congestion_median").sort_index()
-            piv.columns = [DIRECTION_KO.get(c, c) for c in piv.columns]
-            congestion_line_chart(piv, 220)
+    piv, labels = station_cong_series(lookup, station_key, "weekday", line)
+    if piv is None:
+        st.caption("해당 역의 관측 데이터가 없습니다.")
+        return
+    rows = []
+    for dcol in piv.columns:
+        smy = cong_summary(piv[dcol], labels)
+        if smy:
+            rows.append({"방향": DIRECTION_KO.get(dcol, dcol), "하루 평균(%)": smy["mean"],
+                         "최대 예상(%)": smy["max"], "가장 혼잡한 시간대": smy["peak_bin"],
+                         "80% 이상(분)": smy["dur_min"]})
+    if rows:
+        st.table(round1(pd.DataFrame(rows)).reset_index(drop=True))
+    chart = piv.copy()
+    chart.index = [labels.get(i, str(i)) for i in chart.index]
+    chart.columns = [DIRECTION_KO.get(c, c) for c in chart.columns]
+    congestion_line_chart(chart, 220)
 
 
 def page_congestion():
@@ -3135,13 +3255,14 @@ def num_table(df: pd.DataFrame):
 
 
 def page_congestion_station():
-    prof = load_mart("congestion_station_profile")
-    if prof is None:
+    lookup = load_mart("congestion_edge_lookup")
+    prof = load_mart("congestion_station_profile")          # 관측 최고치(보조 줄)만 — 1~8호선
+    if lookup is None:
         st.warning("`04_build_congestion_mart.py` 실행이 필요합니다.")
         return
     disp = load_display_master()
     keys = sorted(disp["station_key"].tolist()) if disp is not None \
-        else sorted(prof["station_name"].unique())
+        else sorted(lookup["station_name"].unique())
     labels = {}
     if disp is not None:
         lm = dict(zip(disp["station_key"], disp["available_lines"]))
@@ -3153,61 +3274,62 @@ def page_congestion_station():
     day_type = c2.selectbox("요일유형", ["weekday", "saturday", "sunday"],
                             format_func=lambda x: DAY_TYPE_KO[x])
 
-    sub = prof[(prof["station_name"] == key) & (prof["day_type"] == day_type)]
-    if sub.empty:
+    lines = station_lines(lookup, key, day_type)
+    if not lines:
         st.info("해당 조합의 관측 데이터가 없습니다.")
         return
 
     # 환승역은 노선을 골라 하나씩 본다. 섞으면 어느 노선의 값인지 알 수 없다.
-    lines = sorted(sub["line_id"].astype(str).unique(), key=line_sort_key)
-    line = (st.radio("노선", lines, horizontal=True,
-                     format_func=line_label, key="cong_line_%s" % key)
-            if len(lines) > 1 else lines[0])
+    line = line_radio(lines, "cong_line", key)
+    piv, tb = station_cong_series(lookup, key, day_type, line)
+    if piv is None:
+        st.info("해당 조합의 관측 데이터가 없습니다.")
+        return
 
-    one = sub[sub["line_id"].astype(str) == line].copy()
-    one["방향"] = one["direction"].map(DIRECTION_KO).fillna(one["direction"])
     # D-119: 방향별 결론(최대·가장 혼잡한 시간대·평균)을 먼저, 그래프, 상세 표 순서
-    cols = st.columns(max(len(one), 1))
-    for col, r in zip(cols, one.itertuples()):
-        mx = r.max_congestion
+    # D-127: 세 값 모두 그래프와 같은 예상 혼잡도(중앙값) 기준. 관측 최고치는 보조 줄 (1~8호선)
+    smys = [(dcol, cong_summary(piv[dcol], tb)) for dcol in piv.columns]
+    smys = [(dcol, m) for dcol, m in smys if m]
+    cols = st.columns(max(len(smys), 1))
+    detail = []
+    for col, (dcol, m) in zip(cols, smys):
+        mx = m["max"]
         colr = OK if mx < 80 else (WARNC if mx < 130 else BAD)
+        obs = observed_max(prof, key, day_type, line, dcol)
+        obs_row = ("<div class='yc-row' style='color:%s;font-size:0.82rem'><span>%s</span><span>%.1f%%</span></div>"
+                   % (MUTED, OBS_MAX_LABEL, obs)) if obs is not None else ""
         col.markdown("<div class='yc-card'><div class='yc-kicker'>%s · %s 최대 예상 혼잡도</div>"
                      "<div class='yc-big' style='color:%s'>%.1f%%</div>"
                      "<div class='yc-row'><span>가장 혼잡한 시간대</span><b>%s</b></div>"
-                     "<div class='yc-row'><span>하루 평균</span><span>%.1f%%</span></div></div>"
-                     % (line_label(line), r.방향, colr, mx, r.peak_time_bin, r.mean_congestion),
+                     "<div class='yc-row'><span>하루 평균</span><span>%.1f%%</span></div>%s</div>"
+                     % (line_label(line), DIRECTION_KO.get(dcol, dcol), colr, mx, m["peak_bin"], m["mean"], obs_row),
                      unsafe_allow_html=True)
-    detail = one[["방향", "mean_congestion", "max_congestion", "p95_congestion", "peak_time_bin",
-                  "peak_duration_min", "am_peak_mean", "pm_peak_mean"]].rename(
-        columns={"mean_congestion": "평균(%)", "max_congestion": "최대(%)", "p95_congestion": "상위5%(%)",
-                 "peak_time_bin": "피크 시간대", "peak_duration_min": "피크 지속(분)",
-                 "am_peak_mean": "오전피크(%)", "pm_peak_mean": "오후피크(%)"})
+        detail.append({"방향": DIRECTION_KO.get(dcol, dcol), "하루 평균(%)": m["mean"], "최대 예상(%)": mx,
+                       "가장 혼잡한 시간대": m["peak_bin"], "80% 이상 지속(분)": m["dur_min"],
+                       "오전피크(%)": m["am"], "오후피크(%)": m["pm"],
+                       "%s(%%)" % OBS_MAX_LABEL: float("nan") if obs is None else obs})
 
-    lookup = load_mart("congestion_edge_lookup")
-    if lookup is not None:
-        lk = lookup[(lookup["station_name"] == key)
-                    & (lookup["day_type"] == day_type)
-                    & (lookup["line_id"].astype(str) == line)]
-        if not lk.empty:
-            st.subheader("%s 시간대별 예상 혼잡도" % line_label(line))
-            piv = lk.pivot_table(index="time_bin", columns="direction",
-                                 values="congestion_median").sort_index()
-            piv.columns = [DIRECTION_KO.get(c, c) for c in piv.columns]
-            congestion_line_chart(piv, 320)
+    st.subheader("%s 시간대별 예상 혼잡도" % line_label(line))
+    chart = piv.copy()
+    chart.index = [tb.get(i, str(i)) for i in chart.index]
+    chart.columns = [DIRECTION_KO.get(c, c) for c in chart.columns]
+    congestion_line_chart(chart, 320)
     st.markdown("**상세 통계**")
-    num_table(detail)
+    num_table(pd.DataFrame(detail))
+    st.caption(CONG_BASIS_NOTE)
 
     st.divider()
     st.subheader("평일 최혼잡 구간 Top 10")
-    top = prof[prof["day_type"] == "weekday"].nlargest(10, "max_congestion").copy()
-    top["호선"] = top["line_id"].map(line_label)
-    top["방향"] = top["direction"].map(DIRECTION_KO).fillna(top["direction"])
-    num_table(top[["호선", "station_name", "방향", "peak_time_bin",
-                   "mean_congestion", "max_congestion", "peak_duration_min"]]
-              .rename(columns={"station_name": "역명", "peak_time_bin": "피크 시간대",
-                               "mean_congestion": "평균(%)", "max_congestion": "최대(%)",
-                               "peak_duration_min": "피크 지속(분)"}))
-    st.caption("최댓값이 가장 큰 역과 피크가 가장 오래 지속되는 역은 서로 다릅니다.")
+    top = cong_top_table("weekday")
+    if not top.empty:
+        top = top.sort_values(["max", "dur_min"], ascending=[False, False]).head(10).copy()
+        top["호선"] = top["line_id"].map(line_label)
+        top["방향"] = top["direction"].map(DIRECTION_KO).fillna(top["direction"])
+        num_table(top[["호선", "station_name", "방향", "peak_bin", "mean", "max", "dur_min"]]
+                  .rename(columns={"station_name": "역명", "peak_bin": "가장 혼잡한 시간대",
+                                   "mean": "하루 평균(%)", "max": "최대 예상(%)",
+                                   "dur_min": "80% 이상 지속(분)"}))
+    st.caption("최대 예상 혼잡도(그래프 최고점) 순서입니다. 최댓값이 가장 큰 역과 붐비는 시간이 가장 긴 역은 서로 다릅니다.")
 
 
 @st.cache_data(show_spinner=False)
@@ -3476,7 +3598,7 @@ H3_TOP10_SHARE, H3_PERM_MEAN = 87.5, 23.8
 # docs/v2/d116_verdict.md: 53 광역 확장 평가(3-B 켬 계산기, cand v4, 작업자 8개 동시), plan 1회 p95 — 같은 PC 연달아 1회 측정
 P95_V1, P95_FAST = 2.364, 1.672
 # 자동 테스트 수 = 이 패치(D-119b)를 적용한 뒤 사용자 PC 전체 pytest 결과 (패치 스크립트의 기대값과 같은 값)
-TEST_COUNT, TEST_AT = 656, "D-123"
+TEST_COUNT, TEST_AT = 667, "D-127"
 
 
 def _sec(title, sub=""):
