@@ -90,7 +90,9 @@ def test_late_night_not_recommended(planner):
     assert "K704" not in [r.train for r in p.best.rides]
     # 같은 선로 경로라도 시각표 확인은 석계 대신 구로에서 갈아타는 열차 조합(K7038→K224)으로 완주된다 (A7: 두 값은 다를 수 있음)
     assert [r.train for r in p.best.rides] == ["K7038", "K224"]
-    assert p.excluded_train.get("막차 종료", 0) >= 1
+    # D-129: 23:30 이후 대기가 0분이 아니게 되면서, 막차 뒤 환승 후보는 열차 검증(막차 종료) 전에 엔진 단계(운행 종료)에서 빠진다
+    ex = p.excluded_train + p.excluded_engine
+    assert ex.get("막차 종료", 0) + ex.get("운행 종료", 0) >= 1
     assert p.best.train_arrive is not None and p.best.train_total_min is not None
 
 

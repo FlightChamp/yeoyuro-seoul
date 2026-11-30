@@ -68,9 +68,26 @@ def bin_index_of(minute: float) -> int:
 
 
 def bin_label(idx: int) -> str:
+    """화면·보고용 이름 (자정 뒤는 '00:00~00:30' 처럼 되감음). 표 조회에는 canon_bin 을 쓴다 (D-129)."""
     s = BIN_START_MIN + idx * BIN_WIDTH_MIN
     e = s + BIN_WIDTH_MIN
     return f"{(s // 60) % 24:02d}:{s % 60:02d}~{(e // 60) % 24:02d}:{e % 60:02d}"
+
+
+def canon_bin(label: str) -> str:
+    """D-129: 30분 시간대 이름 → 내부 조회용 한 가지 형식 (05:00 기준으로 이어지는 시각, 자정에서 되감지 않음).
+
+    표마다 이름이 달랐다 — 배차 표(headway_*_30min)는 '23:30~24:00'·'24:00~24:30', 9호선 운행·정차·연계 표와
+    엔진의 조회 이름은 '23:30~00:00'·'00:00~00:30'. 그래서 23:30 이후 조회가 모두 빗나가 첫 대기·환승 대기가 0분,
+    9호선은 '운행 안 함'이 됐다. 05:00 이전 시작은 전날 밤(+24시간)으로 본다. 23:30 이전 이름은 그대로."""
+    try:
+        s = int(label[:2]) * 60 + int(label[3:5])
+    except (TypeError, ValueError):
+        return label
+    if s < 5 * 60:
+        s += 24 * 60
+    e = s + BIN_WIDTH_MIN
+    return f"{s // 60:02d}:{s % 60:02d}~{e // 60:02d}:{e % 60:02d}"
 
 
 def parse_hhmm(text: str) -> int:
@@ -254,34 +271,35 @@ class TimeDependentEvaluator:
         if f.exists():
             r_ = pd.read_parquet(f)
             r_ = r_[r_.day_type == self.day_type]
-            self.run_tab = {(r.from_node, r.to_node, r.time_bin): float(r.run_min) for r in r_.itertuples()}
+            self.run_tab = {(r.from_node, r.to_node, canon_bin(r.time_bin)): float(r.run_min)
+                            for r in r_.itertuples()}                                   # D-129: 이름 통일
         f = mart / "v2_line9_dwell.parquet"
         if f.exists():
             d = pd.read_parquet(f)
             d = d[d.day_type == self.day_type]
-            self.dwell_tab = {(r.station_uid, r.time_bin): float(r.dwell_min)
+            self.dwell_tab = {(r.station_uid, canon_bin(r.time_bin)): float(r.dwell_min)
                               for r in d.itertuples()}
         f = mart / "v2_line9_switch_wait.parquet"
         if f.exists():
             w = pd.read_parquet(f)
             w = w[w.day_type == self.day_type]
-            self.switch_tab = {(r.from_line, r.to_line, r.station, r.direction, r.time_bin): float(r.wait_min)
-                               for r in w.itertuples()}
+            self.switch_tab = {(r.from_line, r.to_line, r.station, r.direction, canon_bin(r.time_bin)):
+                               float(r.wait_min) for r in w.itertuples()}
         f = mart / "headway_station_30min.parquet"
         if self.dwell_tab and f.exists():
             h = pd.read_parquet(f, columns=["line_id", "station_name", "direction", "day_type",
                                             "time_bin", "is_operating"])
             h = h[h.line_id.isin(["9L", "9X"]) & (h.day_type == self.day_type)]
             self.service_lines = {"9L", "9X"}
-            self.operating = {(r.line_id, r.station_name, r.direction, r.time_bin)
+            self.operating = {(r.line_id, r.station_name, r.direction, canon_bin(r.time_bin))
                               for r in h.itertuples() if r.is_operating == 1}
 
     @staticmethod
     def _hw_bin(minute: float) -> str:
-        """배차·정차 표의 30분 bin 이름 (05:00 기준)."""
+        """배차·정차 표의 30분 bin 이름 (05:00 기준). D-129: canon_bin 과 같은 형식 (자정 뒤 '24:00~24:30')."""
         s = int((minute - 300) // 30) * 30 + 300
         e = s + 30
-        return f"{(s // 60) % 24:02d}:{s % 60:02d}~{(e // 60) % 24:02d}:{e % 60:02d}"
+        return f"{s // 60:02d}:{s % 60:02d}~{e // 60:02d}:{e % 60:02d}"
 
     def _run(self, u: str, v: str, minute: float) -> float:
         """구간 운행시간. 9호선은 요일·시간대별 표 (없으면 평일 중앙값), 나머지는 v1 고정값."""
@@ -345,7 +363,7 @@ class TimeDependentEvaluator:
         if self.policy == "fixed":
             tb = self.s.time_bin
         else:
-            tb = bin_label(max(0, min(N_BINS - 1, bin_index_of(minute))))
+            tb = canon_bin(bin_label(max(0, min(N_BINS - 1, bin_index_of(minute)))))   # D-129: 배차 표 이름과 맞춤
         w = expected_wait(self.headway, line, station, direction, self.day_type, tb)
         return float(w) if w else 0.0
 

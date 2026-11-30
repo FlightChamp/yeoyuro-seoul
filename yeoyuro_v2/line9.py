@@ -233,7 +233,10 @@ def dwell_table(seg: pd.DataFrame) -> pd.DataFrame:
 def headway_tables(tt: pd.DataFrame, bins: list[str]):
     """v1 headway_station_30min / headway_line_30min 과 같은 스키마 (9L, 9X 따로)."""
     t = tt.dropna(subset=["p"]).copy()
-    t["time_bin"] = t.p.map(bin_label_of)
+    # D-129: bins(v1 배차 표 이름)는 '23:30~24:00'·'24:00~24:30' 처럼 이어지는 이름 → 출발도 같은 형식으로 센다
+    #   (전에는 '23:30~00:00' 으로 세어 23:30 이후 9호선 출발 수가 모두 0 이었음)
+    from yeoyuro_v2.time_dependent import canon_bin
+    t["time_bin"] = t.p.map(lambda m: canon_bin(bin_label_of(m)))
     cnt = t.groupby(["pattern", "station", "code", "direction", "day_type", "time_bin"]).size() \
            .rename("n_departures").reset_index()
     base = (t[["pattern", "station", "code"]].drop_duplicates()
