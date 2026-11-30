@@ -935,7 +935,7 @@ def render_extension(plan, searched: bool, base_ev=None):
             st.info("확정 추천 경로는 없고, 아래 참고 경로만 있습니다.")
         elif plan.status == "none":
             why = plan.main_reason
-            st.warning(_KA.NONE_FOUND + (" (주된 사유: %s)" % why if why else ""))
+            st.warning(_KA.NONE_FOUND + (" (주요 사유: %s)" % why if why else ""))     # D-130 ⑧
         elif plan.status == "no_benefit":
             st.info(_KA.NO_BENEFIT if getattr(plan, "reference", None) is None else _KA.NO_BENEFIT_WITH_REF)
         else:
@@ -985,9 +985,7 @@ def render_extension(plan, searched: bool, base_ev=None):
                     st.markdown("`%s` %s %s → %s %s" % (r.train, r.board, r.dep, r.alight, r.arr))
                 if _KA.timetable_dates(ref):                                # D-109 C2
                     st.caption(_KA.timetable_dates(ref))
-        n_ex = sum(plan.excluded_train.values())
-        if n_ex:                                                         # D-109 C7
-            st.caption(_KA.EXCLUDED_PREFIX + ", ".join("%s %d" % kv for kv in plan.excluded_train.most_common()))
+        # D-130 ⑨: '계획 시각표상 탈 수 없어 확정 추천에서 뺀 경로: …' 줄은 화면에서 뺀다 (집계는 plan.excluded_train 에 그대로, 평가 도구용)
         # D-119b: 기준 문구·혼잡도 안내·노선별 시각표 기준일·실시간 미반영을 '계산 기준' 펼침 하나로 (사용자 확정 구성)
         with st.expander(_KA.CALC_BASIS_TITLE):                          # D-109 C5
             st.markdown(_KA.basis_markdown(b if b is not None else ref))
@@ -1908,6 +1906,17 @@ def page_route():
             #   위젯 → canonical 은 on_change 로만 옮긴다 (D-057).
             for w in ("sel_origin", "sel_dest", "w_date", "w_time", "w_mode"):
                 _seed(w)
+            # D-130 ⑪: 고른 역이 지금 역 목록(keys)에 없으면 비운다. 목록 밖 값이 남으면 Streamlit 버전에 따라
+            #   selectbox 가 그 값을 그대로 돌려주고 아래 노선 표시에서 IndexError 가 났다 (사용자 PC 보고, 2026-12-01).
+            _valid = set(keys)
+            for _c, _w in (("origin_station_key", "sel_origin"), ("destination_station_key", "sel_dest")):
+                _v = st.session_state.get(_w)
+                if _v is not None and _v not in _valid:
+                    if _v in _korail_only_names():
+                        st.session_state["ext_flash"] = _KA.OFF_CLEARED
+                    st.session_state[_w] = None
+                if st.session_state.get(_c) is not None and st.session_state.get(_c) not in _valid:
+                    st.session_state[_c] = None
 
             o = st.selectbox("출발역", keys,
                              format_func=lambda k: labels.get(k, k),
@@ -1925,7 +1934,10 @@ def page_route():
                 def _one(key, tag):
                     if not key:
                         return ""
-                    lines = disp.loc[disp.station_key == key, "available_lines"].iloc[0]
+                    row = disp.loc[disp.station_key == key, "available_lines"]
+                    if row.empty:                                # D-130 ⑪: 목록 밖 역이면 줄을 생략 (오류 대신)
+                        return ""
+                    lines = row.iloc[0]
                     return "<span style='color:#6B7280;font-size:0.8rem'>%s</span> %s <b>%s</b>" % (
                         tag, line_badges(lines), key)
                 parts = [x for x in (_one(o, "출발"), _one(d_, "도착")) if x]
@@ -2127,8 +2139,8 @@ def page_route():
             render_extension(_ext_current(), searched=True)
         return
     if _svc().late_night:                                # 심야 입력일 때만 (D-103 R7)
-        st.caption("%s — 자정 뒤 입력은 전날 운행일의 시각표·혼잡 통계로 계산합니다. "
-                   "이 카드는 열차별 막차 연결을 확인하지 않습니다." % _svc().label)
+        st.caption("%s — 자정 이후의 출발 시각은 전날 운행일의 시각표와 혼잡도 데이터를 기준으로 계산합니다. "   # D-130 ⑦
+                   "실제 막차 이용 및 환승 가능 여부는 별도로 확인해 주세요." % _svc().label)
     if _svc().holiday:                                   # 공휴일 운행일일 때만 (D-104 P4)
         st.caption(_KA.HOLIDAY_BASE)
     if not _svc().holiday_supported:                     # 공휴일 날짜표 범위 밖 (D-104 P6)
@@ -2226,7 +2238,7 @@ CF_ADVICE = {
     "dual": "경로를 바꾸거나 시각을 옮기거나, **둘 중 어느 쪽으로도** 혼잡 노출을 줄일 수 있습니다.",
     # D-057: 사용자 화면에서는 '구조적' 대신 '회피 어려움'. 탐색 범위 안에서 못 찾은 것이지 증명이 아니다.
     "structural": "현재 탐색한 경로·시간 대안 범위에서는 뚜렷한 개선안을 찾지 못했습니다.",
-    "invalid": "출발·도착 시각이 혼잡 자료가 있는 시간대(05:30~01:00) 밖이라 판정하지 않습니다.",
+    "invalid": "출발·도착 시각이 혼잡도 분석 가능 시간대(05:30~다음 날 01:00)를 벗어나 혼잡 회피 여부를 판정할 수 없습니다.",   # D-130 ⑩
 }
 
 
@@ -2340,8 +2352,8 @@ def ext_kpi_card(title: str, b, o, d_):
     known = [lg.max_congestion for lg in b.legs if not lg.korail and lg.max_congestion is not None]
     with st.container(border=True):
         st.markdown("**%s**" % title)
-        st.caption("%s → %s · %s · 환승 %d회 · 예상 %d분 · %s"
-                   % (o, d_, lines, b.transfers, round(b.expected_min), _KA.FAST_MAIN_LEAD))
+        st.caption("%s → %s · %s · 환승 %d회 · 예상 %d분"               # D-130 ③: 안내 꼬리 문구 제거
+                   % (o, d_, lines, b.transfers, round(b.expected_min)))
         c = st.columns(5)
         c[0].metric(_UT.TERM_TIME, "%.0f분" % b.expected_min, help=_UT.TIME_HELP)
         c[1].metric(_UT.TERM_ARRIVE, b.expected_arrive or "-", help=_UT.ARRIVE_HELP)
@@ -2351,8 +2363,7 @@ def ext_kpi_card(title: str, b, o, d_):
         if known:
             c[2].caption("확인된 구간 최대 %.0f%%" % max(known))
         c[3].metric(_UT.TERM_TRANSFER, "%d회" % b.transfers)
-        c[4].metric(_UT.TERM_EXP100, "미확인", help=_KA.FAST_UNKNOWN_NOTE)
-        st.caption(_KA.FAST_UNKNOWN_NOTE)
+        c[4].metric(_UT.TERM_EXP100, "미확인", help=_KA.FAST_UNKNOWN_NOTE)   # D-130 ⑤: 아래 설명 줄 제거 (도움말 ?에는 남음)
 
 
 def _render_route_result(result, fallback, o, d_, plan=None, ext_searched=False):
@@ -2413,8 +2424,7 @@ def _render_route_result(result, fallback, o, d_, plan=None, ext_searched=False)
     st.markdown("#### 상세 이동 경로")
     with st.container(border=True):
         if main_ext is not None:
-            render_timeline(ext_segments(main_ext))
-            st.caption(_KA.BASIS_TIMETABLE)
+            render_timeline(ext_segments(main_ext))          # D-130 ②: 시각표 기준 설명 문구 제거 ('계산 기준' 펼침에는 남음)
         else:
             render_timeline(rec["segments"], car_hints(rec))
             if rec.get("event_risk_min"):
@@ -2432,8 +2442,7 @@ def _render_route_result(result, fallback, o, d_, plan=None, ext_searched=False)
                 render_route_congestion_profile({"path": main_ext.path, "edge_congestion": {},
                                                  "segments": ext_segments(main_ext)},
                                                 None, key="profile_recommended", segs=psegs)
-            st.caption("혼잡도 자료가 제공되는 구간만 표시합니다. 미확인 구간(%s)은 혼잡도 평가에 포함하지 않습니다."
-                       % ", ".join(dict.fromkeys(line_label(lg.line) for lg in main_ext.legs if lg.korail)))
+            st.caption("혼잡도 자료가 제공되는 구간만 표시합니다. 미확인 구간은 혼잡도 평가에 포함하지 않습니다.")  # D-130 ④
         else:
             render_route_congestion_profile(rec, result.get("time_alternative"), key="profile_recommended")
         st.caption(CONG_PROFILE_NOTE)
@@ -2441,7 +2450,7 @@ def _render_route_result(result, fallback, o, d_, plan=None, ext_searched=False)
     # ⑥ 출발 시간 대안 · 다른 경로
     st.markdown("#### 출발 시간과 다른 경로")
     if main_ext is not None:
-        st.caption("아래 출발 시간·다른 경로 비교는 1~9호선 추천 경로(%s) 기준입니다." % base_lines)
+        st.caption("아래 출발 시간·다른 경로 비교는 1~9호선 추천 경로 기준입니다.")             # D-130 ①
     if c is not None:
         render_time_cta(c)
         if c["type"] not in ("calm", "invalid"):
@@ -3767,7 +3776,7 @@ H3_TOP10_SHARE, H3_PERM_MEAN = 87.5, 23.8
 # docs/v2/d116_verdict.md: 53 광역 확장 평가(3-B 켬 계산기, cand v4, 작업자 8개 동시), plan 1회 p95 — 같은 PC 연달아 1회 측정
 P95_V1, P95_FAST = 2.364, 1.672
 # 자동 테스트 수 = 이 패치(D-119b)를 적용한 뒤 사용자 PC 전체 pytest 결과 (패치 스크립트의 기대값과 같은 값)
-TEST_COUNT, TEST_AT = 708, "D-129"
+TEST_COUNT, TEST_AT = 716, "D-130"
 
 
 def _sec(title, sub=""):

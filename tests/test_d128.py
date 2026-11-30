@@ -169,7 +169,7 @@ def test_app_fast_promoted_consistent():
     assert mt["최대 예상 혼잡도"] == "미확인" and mt["혼잡도 100% 이상 노출"] == "미확인"
     assert mt["예상 소요시간"] == "%.0f분" % plan.best.expected_min
     assert mt["예상 도착"] == plan.best.expected_arrive
-    assert "수인분당선" in t and KA.FAST_MAIN_LEAD in t and KA.FAST_UNKNOWN_NOTE in t
+    assert "수인분당선" in t and KA.FAST_MAIN_LEAD not in t and KA.FAST_UNKNOWN_NOTE not in t   # D-130 ③⑤
     assert KA.FAST_MAIN_TITLE in t and KA.FAST_MAIN_BODY in t
     assert "시각표 기준 %s" % plan.best.train_arrive in t
     assert any(e.label == "1~9호선 기준 혼잡 진단 보기" for e in at.expander)
